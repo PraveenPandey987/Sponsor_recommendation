@@ -11,10 +11,14 @@ requires-python = ">=3.12"
 dependencies = ["Django>=6.0,<6.2"]
 
 [project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.2,<4"]
 dev = ["pytest>=8,<10", "pytest-django>=4.11,<5", "ruff>=0.11,<1"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"sponsor_recommendation.pilot" = ["templates/registration/*.html"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "sponsor_recommendation.settings"
