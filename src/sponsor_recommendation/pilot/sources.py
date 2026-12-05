@@ -1,0 +1,66 @@
+"""Search boundaries shared by recorded evidence imports and live YouTube search."""
+
+import json
+import re
+from urllib.parse import urlencode
+from urllib.request import urlopen
+
+
+class RecordedSource:
+    def __init__(self, path):
+        with open(path, encoding="utf-8-sig") as stream:
+            records = json.load(stream)
+        self.results = {(r["query"], r["language"]): r["results"] for r in records}
+
+    def search(self, query, language):
+        return self.results.get((query, language), [])
+
+
+class YouTubeSource:
+    def __init__(self, api_key, pages=1):
+        if not api_key or pages < 1:
+            raise ValueError("Live discovery requires YOUTUBE_API_KEY and at least one page.")
+        self.api_key = api_key
+        self.pages = pages
+
+    def fetch(self, method, **params):
+        params["key"] = self.api_key
+        url = "https://www.googleapis.com/youtube/v3/" + method + "?" + urlencode(params)
+        with urlopen(url, timeout=20) as response:
+            return json.load(response)
+
+    def search(self, query, language):
+        params = {
+            "part": "snippet",
+            "type": "video",
+            "q": query,
+            "relevanceLanguage": language,
+            "maxResults": 50,
+        }
+        for _ in range(self.pages):
+            page = self.fetch("search", **params)
+            ids = [item["id"]["videoId"] for item in page["items"]]
+            if ids:
+                videos = self.fetch("videos", part="snippet", id=",".join(ids))
+                for video in videos["items"]:
+                    yield video_record(video)
+            if not page.get("nextPageToken"):
+                break
+            params["pageToken"] = page["nextPageToken"]
+
+
+def video_record(video):
+    snippet = video["snippet"]
+    record = {
+        "channel_id": snippet["channelId"],
+        "video_id": video["id"],
+        "title": snippet["title"],
+        "published_on": snippet["publishedAt"][:10],
+    }
+    # Retain only explicit, labeled declarations. More ambiguous text needs later review.
+    for line in snippet["description"].splitlines():
+        match = re.fullmatch(r"\s*Sponsored by\s+(.+?)\s+for\s+(.+?)[.]?\s*", line, re.I)
+        if match:
+            record.update(disclosure=line.strip(), advertiser=match[1], product=match[2])
+            break
+    return record

@@ -16,3 +16,38 @@ class Brief(models.Model):
 
     def payload(self):
         return dict(self.details, brand=self.brand, cohort=self.cohort, niche=self.niche)
+
+
+class Candidate(models.Model):
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="candidates")
+    channel_id = models.CharField(max_length=128)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["brief", "channel_id"], name="candidate_per_brief")
+        ]
+
+
+class DiscoveryHit(models.Model):
+    candidate = models.ForeignKey(Candidate, on_delete=models.CASCADE, related_name="hits")
+    track = models.CharField(max_length=1)
+    kind = models.CharField(max_length=16)
+    query = models.TextField()
+    language = models.CharField(max_length=32)
+    video_id = models.CharField(max_length=128)
+    published_on = models.DateField()
+    title = models.TextField()
+    timestamp = models.PositiveIntegerField(null=True)
+    disclosure = models.TextField(null=True)
+    advertiser = models.TextField(null=True)
+    product = models.TextField(null=True)
+    reviewed_on = models.DateField()
+    fit_evidence = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["candidate", "track", "kind", "query", "language", "video_id"],
+                name="unique_discovery_hit",
+            )
+        ]

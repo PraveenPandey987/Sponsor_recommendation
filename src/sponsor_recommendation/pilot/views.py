@@ -104,3 +104,32 @@ def roster(request):
             "zero_to_one_target": 2,
         }
     )
+
+
+@authenticated
+@require_GET
+def candidates(request, pk):
+    brief = get_object_or_404(Brief, pk=pk, owner=request.user)
+    records = brief.candidates.order_by("channel_id").prefetch_related("hits")
+    result = []
+    for candidate in records:
+        hits = [
+            {
+                "track": hit.track,
+                "kind": hit.kind,
+                "query": hit.query,
+                "language": hit.language,
+                "video_id": hit.video_id,
+                "published_on": hit.published_on,
+                "title": hit.title,
+                "timestamp": hit.timestamp,
+                "advertiser": hit.advertiser,
+                "product": hit.product,
+                "disclosure": hit.disclosure,
+                "reviewed_on": hit.reviewed_on,
+                "fit_evidence": hit.fit_evidence,
+            }
+            for hit in sorted(candidate.hits.all(), key=lambda item: item.pk)
+        ]
+        result.append({"channel_id": candidate.channel_id, "bucket": None, "hits": hits})
+    return JsonResponse({"candidates": result})
