@@ -22,7 +22,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "sponsor_recommendation.settings"
-testpaths = ["tests"]
+testpaths = ["tests", "contracts"]
 addopts = ["--strict-config", "--strict-markers", "-ra"]
 
 [tool.ruff]

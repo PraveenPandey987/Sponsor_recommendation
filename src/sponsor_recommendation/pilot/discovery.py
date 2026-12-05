@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
+from itertools import chain
 
 from django.db import transaction
 from django.utils import timezone
@@ -22,10 +23,24 @@ def competitor_queries(brief):
         yield Query("A", "niche", brief["niche"], language)
 
 
+def buyer_queries(brief):
+    translations = brief.get("search_phrases", {})
+    for language in dict.fromkeys(brief["languages"]):
+        terms = translations.get(language, brief)
+        for kind in ("problem", "activity"):
+            yield Query("B", kind, terms[kind], language)
+
+
 @transaction.atomic
 def retain_hit(brief, query, result):
     candidate, _ = Candidate.objects.get_or_create(brief=brief, channel_id=result["channel_id"])
     disclosure = result.get("disclosure") or None
+    fit = result.get("fit_evidence", "")
+    if query.track == "B" and not fit:
+        fit = (
+            f"Video “{result['title']}” surfaced for {query.kind} search "
+            f"“{query.text}” for the brief’s buyer, {brief.details['buyer']}."
+        )
     fields = {
         "title": result["title"],
         "published_on": date.fromisoformat(result["published_on"]),
@@ -34,7 +49,7 @@ def retain_hit(brief, query, result):
         "advertiser": result.get("advertiser") if disclosure else None,
         "product": result.get("product") if disclosure else None,
         "reviewed_on": result.get("reviewed_on") or timezone.localdate(),
-        "fit_evidence": result.get("fit_evidence", ""),
+        "fit_evidence": fit,
     }
     DiscoveryHit.objects.update_or_create(
         candidate=candidate,
@@ -47,9 +62,13 @@ def retain_hit(brief, query, result):
     )
 
 
-def discover(brief, source):
+def discover(brief, source, track="both"):
     if not brief.approved:
         raise ValueError("Discovery requires an approved brief.")
-    for query in competitor_queries(brief.payload()):
+    payload = brief.payload()
+    queries = chain(competitor_queries(payload), buyer_queries(payload))
+    for query in queries:
+        if track != "both" and query.track != track:
+            continue
         for result in source.search(query.text, query.language):
             retain_hit(brief, query, result)

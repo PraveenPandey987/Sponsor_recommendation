@@ -36,4 +36,18 @@ python -m pip install -e ".[dev]"
 
 Run `make check` for linting, formatting verification, Django checks and pytest together. The Makefile uses the active environment’s `python`. To select another interpreter, pass `PYTHON=/path/to/python`.
 
-Open `http://127.0.0.1:8000/health/` to check the running application. It returns `{"status":"ok"}`. This is a process liveness check and requires no database or provider credentials. The included settings are for local development and tests. Pilot persistence and deployment settings belong to subsequent work.
+Open `http://127.0.0.1:8000/health/` for process liveness. It returns `{"status":"ok"}`.
+
+## Pilot enrollment and discovery
+
+Run `python manage.py migrate`, create a local staff account with `python manage.py createsuperuser`, and start the server. Sign in at `/accounts/login/`. SQLite is the local default. To use PostgreSQL, install `.[postgres]` and set the standard libpq environment variables, including `PGDATABASE`. Set a stable `DJANGO_SECRET_KEY` when running multiple web processes.
+
+1. As the owner, GET `/api/briefs/` for a CSRF cookie, then POST a JSON brief to the same endpoint. Include the session cookie and the `X-CSRFToken` header on writes. Required enrollment fields are `brand`, `cohort` (established or zero_to_one) and `niche`. The staff-only `/api/roster/` reports all enrollments against the pilot targets.
+2. PATCH draft details at `/api/briefs/{id}/`. Supply product, category, price_tier, buyer, problem, activity, region, languages, placement_format, boundary, in_scope and out_of_scope. Supply rivals and prior_shortlist as lists. Use language codes such as `hi`. Enter problem and activity phrases in the primary buyer language. For each additional language supply `search_phrases`, for example `{"hi":{"problem":"कलाई में दर्द","activity":"घर पर कोडिंग"}}`.
+3. POST `{}` to `/api/briefs/{id}/approve/`. Invalid fields return HTTP 422 and a field-level error. Approval freezes the brief.
+4. From the project shell run `python manage.py discover_brief ID` to search both tracks. For live YouTube search configure `YOUTUBE_API_KEY`. Use `--track A` or `--track B` for a single track, and `--pages N` to change the live page budget per query. A failed provider call returns a command error. Rerunning retains unique query/video hits.
+5. GET `/api/briefs/{id}/candidates/` as the campaign owner. Each creator has its original queries, dated videos, and track-specific evidence. Bucket assignment begins in the next epic.
+
+For deterministic, offline runs use `--recording path/to/search.json`. Each row has `query`, `language` and `results`; each result supplies `channel_id`, `video_id`, `published_on` (ISO date) and `title`. Optional fields include timestamp in seconds, disclosure, advertiser, product, reviewed_on and fit_evidence. Live description parsing recognizes explicit “Sponsored by … for …” lines. Timestamped segment evidence can also come from recorded imports.
+
+The [E1 end-to-end contract](contracts/e1/test_owner_discovery.py) uses a real HTTP server, session and CSRF checks, a database and the discovery command, with recorded search responses. It runs in the default pytest suite. CI checks its Git blob against the test-first baseline. An intentional change to the parent acceptance contract requires updating the test and its fingerprint together.

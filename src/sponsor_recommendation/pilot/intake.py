@@ -36,4 +36,21 @@ def approval_errors(data):
             errors[field] = "Provide a list of nonempty strings."
         elif field == "languages" and not values:
             errors[field] = "Choose at least one buyer language."
+    if "languages" not in errors:
+        translations = data.get("search_phrases", {})
+        if not isinstance(translations, dict):
+            errors["search_phrases"] = "Supply translated problem and activity by language."
+        else:
+            for index, language in enumerate(data["languages"]):
+                if index == 0 and language not in translations:
+                    continue
+                terms = translations.get(language)
+                if not isinstance(terms, dict) or any(
+                    not isinstance(terms.get(kind), str) or not terms[kind].strip()
+                    for kind in ("problem", "activity")
+                ):
+                    errors["search_phrases"] = (
+                        f"Supply problem and activity phrases for {language}."
+                    )
+                    break
     return errors

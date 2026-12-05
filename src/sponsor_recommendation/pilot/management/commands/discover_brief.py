@@ -13,6 +13,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("brief_id", type=int)
+        parser.add_argument("--track", choices=["A", "B", "both"], default="both")
         parser.add_argument(
             "--recording", help="Replay recorded search responses from a JSON file."
         )
@@ -30,7 +31,7 @@ class Command(BaseCommand):
                 if options["recording"]
                 else YouTubeSource(os.environ.get("YOUTUBE_API_KEY"), options["pages"])
             )
-            discover(brief, source)
+            discover(brief, source, track=options["track"])
         except Brief.DoesNotExist as exc:
             raise CommandError("Unknown brief.") from exc
         except HTTPError as exc:

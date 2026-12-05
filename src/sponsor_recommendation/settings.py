@@ -36,3 +36,5 @@ if os.environ.get("PGDATABASE"):
     }
 TIME_ZONE = "Asia/Kolkata"
 USE_TZ = True
+STATIC_URL = "/static/"
+MEDIA_URL = "/media/"

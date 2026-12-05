@@ -22,6 +22,8 @@ jobs:
       PGHOST: localhost
     steps:
       - uses: actions/checkout@v4
+      - name: Verify locked E1 acceptance contract
+        run: test "$(git hash-object contracts/e1/test_owner_discovery.py)" = d483e2e532cdd441e9e50e0d82803659532004f5
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
