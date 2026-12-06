@@ -4,6 +4,7 @@ from django.db.models.functions import Lower
 
 
 class Brief(models.Model):
+    revision = models.PositiveIntegerField(default=1)
     enrolled_at = models.DateTimeField(auto_now_add=True, null=True)
     reviewers = models.ManyToManyField(
         settings.AUTH_USER_MODEL, related_name="assigned_briefs", blank=True

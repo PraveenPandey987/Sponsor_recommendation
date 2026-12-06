@@ -1,6 +1,4 @@
-<!doctype html>
-<html lang="en">
-<title>Sign in to creator discovery</title>
-<h1>Sign in to creator discovery</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Sign in</button></form>
-</html>
+{% extends "pilot/base.html" %}{% block title %}Sign in{% endblock %}{% block content %}
+<section class="panel" style="max-width:28rem;margin:6vh auto"><h1>Sign in</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Sign in</button></form></section>
+{% endblock %}

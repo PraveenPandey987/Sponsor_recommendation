@@ -72,7 +72,8 @@ def detail(request, pk):
         if not isinstance(changes, dict) or changes.keys() & {"brand", "cohort", "niche"}:
             return JsonResponse({"error": "Supply brief details only"}, status=400)
         brief.details.update(changes)
-        brief.save(update_fields=["details"])
+        brief.revision += 1
+        brief.save(update_fields=["details", "revision"])
     return JsonResponse({"id": pk, "brief": brief.payload(), "approved": brief.approved})
 
 

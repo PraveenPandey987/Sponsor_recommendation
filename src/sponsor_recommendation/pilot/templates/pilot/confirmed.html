@@ -1,0 +1,1 @@
+{% extends "pilot/base.html" %}{% block content %}<h1>{{ brief.brand }}</h1><section class="panel"><span class="pill">Confirmed</span><h2>{{ brief.details.product }}</h2><p>{{ brief.details.buyer }} · {{ brief.details.problem }} · {{ brief.details.activity }}</p><p>{{ brief.details.placement_format }} · {{ brief.details.languages|join:", " }}</p></section>{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "pilot/base.html" %}{% block title %}Campaign brief{% endblock %}{% block content %}
+<h1>{% if brief %}{{ brief.brand }}{% else %}New campaign brief{% endif %}</h1>
+<p>Save a draft as you go. Confirming locks your targeting for discovery.</p>
+<form method="post">{% csrf_token %}{{ form.revision }}{{ form.non_field_errors }}
+<section class="panel grid">{% for field in form.visible_fields %}
+{% if field.name == "buyer" %}</section><h2>Your buyer</h2><section class="panel grid">{% elif field.name == "boundary" %}</section><h2>Competition and prior contacts</h2><section class="panel grid">{% endif %}
+<div class="field {% if field.name == 'product' or field.name == 'boundary' or field.name == 'prior_shortlist' %}wide{% endif %}">{{ field.label_tag }}{{ field }}{{ field.errors }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}</div>
+{% endfor %}</section><div class="actions"><button name="action" value="approve">Confirm brief</button><button class="secondary" name="action" value="save">Save draft</button></div></form>
+{% endblock %}

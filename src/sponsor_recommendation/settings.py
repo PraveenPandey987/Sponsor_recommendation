@@ -22,7 +22,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
 ]
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
-LOGIN_REDIRECT_URL = "/api/briefs/"
+LOGIN_REDIRECT_URL = "/portal/"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

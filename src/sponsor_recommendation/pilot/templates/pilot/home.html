@@ -1,0 +1,6 @@
+{% extends "pilot/base.html" %}{% block content %}
+<div class="row"><h1>Your campaigns</h1><a class="button" href="{% url 'new-brief' %}">New brief</a></div>
+{% for b in briefs %}<section class="panel row"><div><h2>{{ b.brand }}</h2>{{ b.details.product|default:b.niche }}</div>
+{% if b.approved %}<a class="button secondary" href="/portal/briefs/{{ b.pk }}/">Open campaign</a>{% else %}<a class="button secondary" href="{% url 'edit-brief' b.pk %}">Resume draft</a>{% endif %}</section>
+{% empty %}<section class="panel"><h2>Find creators for your product</h2><p>Describe what you sell and who uses it. Your reviewed shortlist will appear here.</p></section>{% endfor %}
+{% endblock %}
