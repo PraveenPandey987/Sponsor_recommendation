@@ -126,3 +126,17 @@ class Slot(models.Model):
                 fields=["delivery", "bucket", "rank"], name="one_rank_per_bucket"
             ),
         ]
+
+
+class Outreach(models.Model):
+    slot = models.ForeignKey(Slot, related_name="outreach", on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    request_key = models.CharField(max_length=128)
+    sent_on = models.DateField()
+    channel = models.CharField(max_length=80)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["slot", "request_key"], name="outreach_retry_per_slot")
+        ]

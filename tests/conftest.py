@@ -2,6 +2,68 @@ import pytest
 
 
 @pytest.fixture
+def published_slot(django_user_model, monkeypatch):
+    """An E4 snapshot builder. Each call appends a slot to the supplied or new delivery."""
+    from datetime import datetime
+
+    from django.utils import timezone
+
+    monkeypatch.setattr(
+        timezone, "now", lambda: datetime.fromisoformat("2026-07-25T12:00:00+05:30")
+    )
+
+    from sponsor_recommendation.pilot.models import (
+        Brief,
+        Candidate,
+        CardReview,
+        Delivery,
+        Qualification,
+        ScoringProfile,
+        Slot,
+    )
+
+    owner = django_user_model.objects.create_user(username="outreach-owner")
+    profile = ScoringProfile.objects.create(version="test", package={}, frozen=True)
+
+    def build(bucket=2, delivery=None, cohort="established"):
+        if delivery is None:
+            brief = Brief.objects.create(
+                owner=owner,
+                brand=f"Brand {Brief.objects.count()}",
+                cohort=cohort,
+                niche="desk",
+                details={},
+            )
+            delivery = Delivery.objects.create(
+                brief=brief,
+                profile=profile,
+                unfilled=0,
+                delivered_at=datetime.fromisoformat("2026-06-30T20:00:00+00:00"),
+            )
+        channel = f"C{Slot.objects.count()}"
+        candidate = Candidate.objects.create(brief=delivery.brief, channel_id=channel)
+        q = Qualification.objects.create(
+            candidate=candidate, cutoff="2026-07-01", digest="demo", result={"bucket": bucket}
+        )
+        candidate.assessment = q
+        candidate.save()
+        review = CardReview.objects.create(
+            assessment=q, profile=profile, reviewer=owner, status="complete"
+        )
+        return Slot.objects.create(
+            delivery=delivery,
+            review=review,
+            channel_id=channel,
+            bucket=bucket,
+            rank=delivery.slots.filter(bucket=bucket).count() + 1,
+            evidence={"name": channel, "handle": "@" + channel},
+            prior_match=False,
+        )
+
+    return build
+
+
+@pytest.fixture
 def brief_data():
     return {
         "brand": "G",
