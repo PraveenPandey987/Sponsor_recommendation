@@ -107,3 +107,17 @@ Apply the migrations before serving the app. Staff act as pilot leads. A lead ca
 5. The owner can retrieve the published delivery ID from `GET /api/briefs/BRIEF_ID/delivery/` and open `/api/deliveries/DELIVERY_ID/cards/`. Each first reveal asks for Yes, No or Unsure. The JSON equivalents are `GET /api/deliveries/DELIVERY_ID/slots/`, `GET /api/slots/SLOT_ID/` and `PUT /api/slots/SLOT_ID/recognition/` with `{"response":"No"}`. Repeating the same response succeeds. A conflicting response returns HTTP 409. The original prior-shortlist match remains available separately for attribution.
 
 The [locked E4 contract](contracts/e4/shortlist_contract.py) exercises review, a ten-slot delivery split 2/8, recognition, evidence reveal and an idempotent delivery retry.
+
+### Confirm outreach and read the pilot report
+
+E5 uses the Django session and the pilot database. It runs locally and in CI without an external API key.
+
+- As the campaign owner, POST to `/api/slots/SLOT_ID/outreach/` with a CSRF token, a stable `Idempotency-Key` header and the actual send details, for example `{"pricing_inquiry_sent":true,"sent_on":"2026-07-14","channel":"business DM"}`. Reuse the key for a retry and use a fresh key for another send. Confirmations can be entered before answering the recognition prompt. Distinct in-window brand/creator pairs count once across all channels. The true-discovery metric also requires an explicit No and a clear prior-shortlist check.
+- Open `/api/briefs/BRIEF_ID/outcome/` as the owner or a lead to see the brand result. Delivery starts Day 1 in Asia/Kolkata. A July 1 delivery accepts sends through July 14 inclusive and closes at midnight on July 15. All delivered brands count, including short and unread lists. Three true requests pass, with at least one from Bucket 2 when both buckets were delivered.
+- As a pilot lead, GET `/api/pilot/report/` for coverage, pass rates, primary and secondary bucket rates, rank-level results, and Track B diagnostics. A rate includes its numerator and denominator. A zero denominator has a null rate. Reports are provisional while enrollments or delivery windows remain open. The Track B decision uses individual zero-to-one brands once at least two have resolved.
+- Both reads support `as_of` as an offset-aware timestamp or an IST date. A past date includes the whole local day. A report includes only sends and recognition recorded by that instant. For pre-E5 enrollments the migration uses the earliest surviving qualification or delivery timestamp, or migration time when neither exists. Legacy diagnostic rows identify the available evidence. New publications freeze their coverage, exclusion reasons and review duration.
+- A view means a revealed card entered the owner's viewport. The page sends one event per visible card per page load to `POST /api/slots/SLOT_ID/views/`. An API client can send `{"event_id":"stable-open-id"}` for the same action. Retries reuse the event ID. Views contribute to engagement diagnostics independently of send counts.
+
+For first-discovery credit, the send date must be on or after the IST recognition date and the owner must have recorded recognition by the time of confirmation. The send form captures a calendar date, so it cannot resolve the time of day of a same-day send.
+
+The [locked E5 contract](contracts/e5/outcomes_contract.py) drives the owner and lead HTTP paths from ten enrollments through five deliveries to three passing brands.

@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from .diagnostics import diagnostic_row, expansion
 from .models import Brief, CardView, Slot
 from .outcomes import brand_outcome, observation_time, slot_facts
 from .review_views import json_object
@@ -41,26 +42,38 @@ def pilot_report(instant):
     register = (
         Brief.objects.filter(Q(enrolled_at__lte=instant) | Q(delivery__delivered_at__lte=instant))
         .select_related("delivery")
-        .prefetch_related("delivery__slots__outreach", "delivery__slots__view_events")
+        .prefetch_related(
+            "delivery__slots__outreach",
+            "delivery__slots__view_events",
+            "delivery__slots__review__assessment",
+        )
         .order_by("pk")
     )
     cohorts = {"established": Counter(), "zero_to_one": Counter()}
     buckets = {1: Counter(), 2: Counter()}
     ranks = {1: {}, 2: {}}
     provisional = False
+    diagnostics = []
     for brief in register:
         counts = cohorts[brief.cohort]
         counts["enrolled"] += 1
         delivery = getattr(brief, "delivery", None)
         if not delivery or not delivery.delivered_at or delivery.delivered_at > instant:
-            if not delivery or not delivery.finalized_at or delivery.finalized_at > instant:
-                provisional = True
+            finalized = (
+                delivery
+                and not delivery.delivered_at
+                and delivery.finalized_at
+                and delivery.finalized_at <= instant
+            )
+            provisional |= not finalized
+            diagnostics.append(diagnostic_row(brief, delivery if finalized else None, None, 0))
             continue
         counts["delivered"] += 1
         facts = slot_facts(delivery, instant)
         outcome = brand_outcome(delivery, facts, instant)
         counts["passed"] += outcome["status"] == "pass"
         provisional |= not outcome["closed"]
+        views = 0
         for slot, sent, discovery in facts:
             values = {
                 "slots": 1,
@@ -69,7 +82,9 @@ def pilot_report(instant):
                 "views": sum(e.viewed_at <= instant for e in slot.view_events.all()),
             }
             buckets[slot.bucket].update(values)
+            views += values["views"]
             ranks[slot.bucket].setdefault(slot.rank, Counter()).update(values)
+        diagnostics.append(diagnostic_row(brief, delivery, outcome, views))
     total = cohorts["established"] + cohorts["zero_to_one"]
     if provisional:
         result = "pending"
@@ -81,6 +96,8 @@ def pilot_report(instant):
         "as_of": instant,
         "provisional": provisional,
         "result": result,
+        "track_b": expansion(diagnostics),
+        "diagnostics": {"briefs": diagnostics},
         "overall": cohort_summary(total),
         "cohorts": {k: cohort_summary(v) for k, v in cohorts.items()},
         "buckets": {

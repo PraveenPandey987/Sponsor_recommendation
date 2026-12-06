@@ -100,6 +100,7 @@ class CardReview(models.Model):
 
 
 class Delivery(models.Model):
+    diagnostics = models.JSONField(null=True)
     finalized_at = models.DateTimeField(auto_now_add=True, null=True)
     brief = models.OneToOneField(Brief, on_delete=models.PROTECT)
     profile = models.ForeignKey(ScoringProfile, on_delete=models.PROTECT)

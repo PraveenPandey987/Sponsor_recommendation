@@ -8,6 +8,7 @@ from time import sleep
 from django.db import OperationalError, connection, transaction
 from django.utils import timezone
 
+from .diagnostics import evidence_snapshot
 from .models import Brief, CardReview, Delivery, Slot
 from .ranking import reviewed_fit_fields
 from .review import latest_reviews, reviewed_ranking, sources
@@ -59,11 +60,11 @@ def _evidence(brief, row, review):
     }
 
 
-def _shortfall_reason(brief, chosen, version, only_untapped):
+def _shortfall_reason(pairs, chosen, version, only_untapped):
     if len(chosen) == 10:
         return ""
     reasons = Counter()
-    for candidate, review in latest_reviews(brief):
+    for candidate, review in pairs:
         assessment = candidate.assessment
         if not assessment:
             reasons["pending qualification"] += 1
@@ -96,7 +97,8 @@ def _publish(brief_id, version, reason):
     eligible = reviewed_ranking(brief, version)
     only_untapped = brief.cohort == "zero_to_one" and not brief.details.get("rivals")
     chosen = allocate(eligible, only_untapped=only_untapped)
-    summary = _shortfall_reason(brief, chosen, version, only_untapped)
+    pairs = latest_reviews(brief)
+    summary = _shortfall_reason(pairs, chosen, version, only_untapped)
     if reason and summary:
         summary += ". " + reason
     delivery = Delivery.objects.create(
@@ -105,6 +107,7 @@ def _publish(brief_id, version, reason):
         delivered_at=timezone.now() if chosen else None,
         reason=summary,
         unfilled=10 - len(chosen),
+        diagnostics=evidence_snapshot(brief, pairs),
     )
     reviews = CardReview.objects.select_related("assessment__candidate").in_bulk(
         [r["review_id"] for r in chosen]

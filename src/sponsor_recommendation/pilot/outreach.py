@@ -25,20 +25,24 @@ def in_window(delivered_at, sent_on):
 
 
 def slot_attribution(slot, confirmations, as_of):
-    sent = any(
-        c.recorded_at <= as_of
+    valid = [
+        c
+        for c in confirmations
+        if c.recorded_at <= as_of
         and c.sent_on <= as_of.astimezone(IST).date()
         and in_window(slot.delivery.delivered_at, c.sent_on)
-        for c in confirmations
-    )
+    ]
     discovery = bool(
-        sent
-        and slot.recognition == "No"
+        slot.recognition == "No"
         and slot.recognized_at
-        and slot.recognized_at <= as_of
         and not slot.prior_match
+        and any(
+            c.sent_on >= slot.recognized_at.astimezone(IST).date()
+            and c.recorded_at >= slot.recognized_at
+            for c in valid
+        )
     )
-    return sent, discovery
+    return bool(valid), discovery
 
 
 @never_cache
