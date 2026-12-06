@@ -4,6 +4,8 @@ from calendar import monthrange
 from datetime import date
 from statistics import median
 
+from .sponsorship import sponsorship_coverage
+
 
 def six_months_before(day):
     year, month = divmod(day.year * 12 + day.month - 7, 12)
@@ -80,4 +82,10 @@ def assess(brief, evidence, cutoff):
         raise ValueError("uploads must be an inventory list")
     sample = sponsorship_sample(uploads, cutoff)
     window = [u for u in uploads if sample["start"] <= u["published_on"] < sample["cutoff"]]
-    return {"sample": sample, "reach": format_reach(window, brief.details["placement_format"])}
+    indexed = {u["video_id"]: u for u in window}
+    coverage = sponsorship_coverage([indexed[vid] for vid in sample["ids"]], brief.payload())
+    return {
+        "sample": sample,
+        "reach": format_reach(window, brief.details["placement_format"]),
+        "coverage": coverage,
+    }
