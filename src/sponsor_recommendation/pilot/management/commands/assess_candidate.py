@@ -1,12 +1,11 @@
-import hashlib
 import json
 from datetime import date
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 
-from ...models import Candidate, Qualification
+from ...models import Candidate
 from ...qualification import assess
+from ...revisions import record_revision
 
 
 class Command(BaseCommand):
@@ -31,17 +30,7 @@ class Command(BaseCommand):
             )
             cutoff = date.fromisoformat(evidence["as_of"])
             result = assess(candidate.brief, evidence, cutoff)
-            digest = hashlib.sha256(
-                json.dumps(result, sort_keys=True, allow_nan=False).encode()
-            ).hexdigest()
+            revision = record_revision(candidate, cutoff, result)
         except (OSError, KeyError, ValueError, TypeError, Candidate.DoesNotExist) as exc:
             raise CommandError(f"Invalid assessment input: {exc}") from exc
-        with transaction.atomic():
-            locked = Candidate.objects.select_for_update().get(pk=candidate.pk)
-            revision, _ = Qualification.objects.get_or_create(
-                candidate=locked, cutoff=cutoff, digest=digest, defaults={"result": result}
-            )
-            if not locked.assessment_id or locked.assessment.cutoff <= cutoff:
-                locked.assessment = revision
-                locked.save(update_fields=["assessment"])
         self.stdout.write(f"Assessment {revision.pk} recorded.")

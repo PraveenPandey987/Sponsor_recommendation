@@ -4,6 +4,9 @@ from django.db.models.functions import Lower
 
 
 class Brief(models.Model):
+    reviewers = models.ManyToManyField(
+        settings.AUTH_USER_MODEL, related_name="assigned_briefs", blank=True
+    )
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     brand = models.CharField(max_length=200)
     cohort = models.CharField(max_length=16)
@@ -82,3 +85,14 @@ class ScoringProfile(models.Model):
             return cls.objects.get(pk=version, frozen=True)
         except cls.DoesNotExist as exc:
             raise ValueError("Ranking requires a frozen scoring profile.") from exc
+
+
+class CardReview(models.Model):
+    assessment = models.ForeignKey(Qualification, on_delete=models.PROTECT, related_name="reviews")
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    profile = models.ForeignKey(ScoringProfile, null=True, on_delete=models.PROTECT)
+    status = models.CharField(max_length=64)
+    reason = models.TextField(blank=True)
+    decision = models.JSONField(default=dict)
+    seconds = models.PositiveIntegerField(default=0)
+    recorded_at = models.DateTimeField(auto_now_add=True)
