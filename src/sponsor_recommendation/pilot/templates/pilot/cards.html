@@ -18,7 +18,7 @@
 <main>
   <h1>Your creator shortlist</h1>
   {% for slot in slots %}
-    <article aria-labelledby="creator-{{ slot.id }}">
+    <article aria-labelledby="creator-{{ slot.id }}"{% if slot.recognition %} data-view-url="{% url 'slot-view' pk=slot.id %}" data-token="{{ csrf_token }}"{% endif %}>
       <h2 id="creator-{{ slot.id }}">{{ slot.name }}</h2>
       <p class="handle">{{ slot.handle }}</p>
       {% if slot.prompt %}
@@ -62,5 +62,23 @@
     </article>
   {% endfor %}
 </main>
+<script>
+  // Count an open of reviewed evidence once per visible card in this page instance.
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const card = entry.target;
+      observer.unobserve(card);
+      const body = JSON.stringify({event_id: crypto.randomUUID()});
+      const send = () => fetch(card.dataset.viewUrl, {
+        method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": card.dataset.token},
+        body, keepalive: true
+      });
+      send().then(response => { if (response.status >= 500) return send(); })
+            .catch(() => send()).catch(() => {});
+    }
+  });
+  document.querySelectorAll("[data-view-url]").forEach(card => observer.observe(card));
+</script>
 </body>
 </html>

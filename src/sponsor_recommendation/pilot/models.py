@@ -4,6 +4,7 @@ from django.db.models.functions import Lower
 
 
 class Brief(models.Model):
+    enrolled_at = models.DateTimeField(auto_now_add=True, null=True)
     reviewers = models.ManyToManyField(
         settings.AUTH_USER_MODEL, related_name="assigned_briefs", blank=True
     )
@@ -99,6 +100,7 @@ class CardReview(models.Model):
 
 
 class Delivery(models.Model):
+    finalized_at = models.DateTimeField(auto_now_add=True, null=True)
     brief = models.OneToOneField(Brief, on_delete=models.PROTECT)
     profile = models.ForeignKey(ScoringProfile, on_delete=models.PROTECT)
     delivered_at = models.DateTimeField(null=True)
@@ -139,4 +141,15 @@ class Outreach(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["slot", "request_key"], name="outreach_retry_per_slot")
+        ]
+
+
+class CardView(models.Model):
+    slot = models.ForeignKey(Slot, on_delete=models.PROTECT, related_name="view_events")
+    event_id = models.CharField(max_length=128)
+    viewed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["slot", "event_id"], name="view_event_per_slot")
         ]
