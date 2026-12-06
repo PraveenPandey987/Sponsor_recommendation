@@ -69,3 +69,16 @@ class Qualification(models.Model):
                 fields=["candidate", "cutoff", "digest"], name="unique_qualification_revision"
             )
         ]
+
+
+class ScoringProfile(models.Model):
+    version = models.CharField(max_length=128, primary_key=True)
+    package = models.JSONField()
+    frozen = models.BooleanField(default=False)
+
+    @classmethod
+    def for_ranking(cls, version):
+        try:
+            return cls.objects.get(pk=version, frozen=True)
+        except cls.DoesNotExist as exc:
+            raise ValueError("Ranking requires a frozen scoring profile.") from exc

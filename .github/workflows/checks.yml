@@ -29,6 +29,10 @@ jobs:
           python-version: "3.12"
       - name: Verify locked E2 acceptance contract
         run: test "$(git hash-object contracts/e2/qualification_contract.py)" = f6e4ebdba9edbd7cab92faeb81f9133ffbeec4b1
+      - name: Verify locked E3 acceptance contract and calibration fixture
+        run: |
+          test "$(git hash-object contracts/e3/ranking_contract.py)" = 8cc3dffa82d7e47b52de175fee09322ce4eb286d
+          test "$(git hash-object contracts/e3/fixture_profile.json)" = 6220036270b081616de496c3eea11297ca67e203
       - run: make install
       - run: python -m pip install -e ".[postgres]"
       - run: make check

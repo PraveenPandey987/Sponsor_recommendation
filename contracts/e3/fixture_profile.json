@@ -1,0 +1,86 @@
+{
+  "version": "fixture-v1",
+  "effective_on": "2026-01-01",
+  "extraction_version": "review-v1",
+  "niches": [
+    "ergonomics",
+    "fitness"
+  ],
+  "regional_languages": [
+    "hi"
+  ],
+  "fit": {
+    "weak": 0.1,
+    "moderate": 0.4,
+    "strong": 0.8
+  },
+  "count_anchors": [
+    [
+      0,
+      0
+    ],
+    [
+      5,
+      0.4
+    ],
+    [
+      35,
+      0.8
+    ],
+    [
+      100,
+      1
+    ]
+  ],
+  "rate_anchors": [
+    [
+      0,
+      0
+    ],
+    [
+      1,
+      1
+    ]
+  ],
+  "examples": [
+    {
+      "label": "weak",
+      "video_id": "ref0",
+      "published_on": "2025-12-12",
+      "buyer": "programmers",
+      "problem": "wrist pain",
+      "activity": "coding",
+      "niche": "ergonomics",
+      "format": "Long-form",
+      "language": "hi",
+      "distinct": 5,
+      "rate_per_1000": 0.8
+    },
+    {
+      "label": "moderate",
+      "video_id": "ref1",
+      "published_on": "2025-12-12",
+      "buyer": "programmers",
+      "problem": "wrist pain",
+      "activity": "coding",
+      "niche": "fitness",
+      "format": "Shorts",
+      "language": "hi",
+      "distinct": 5,
+      "rate_per_1000": 0.8
+    },
+    {
+      "label": "strong",
+      "video_id": "ref2",
+      "published_on": "2025-12-12",
+      "buyer": "programmers",
+      "problem": "wrist pain",
+      "activity": "coding",
+      "niche": "ergonomics",
+      "format": "Long-form",
+      "language": "hi",
+      "distinct": 5,
+      "rate_per_1000": 0.8
+    }
+  ]
+}
