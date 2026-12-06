@@ -107,6 +107,8 @@ class Delivery(models.Model):
 
 
 class Slot(models.Model):
+    recognition = models.CharField(max_length=6, null=True)
+    recognized_at = models.DateTimeField(null=True)
     delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name="slots")
     review = models.ForeignKey(CardReview, on_delete=models.PROTECT)
     channel_id = models.CharField(max_length=128)

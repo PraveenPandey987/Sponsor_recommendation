@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your creator shortlist</title>
+  <style>
+    :root {color-scheme: light; font-family: "Source Sans 3", system-ui, sans-serif; color: #192d34; background: #f6f8f7}
+    body {max-width: 58rem; margin: auto; padding: 2rem 1rem 4rem}
+    article {background: white; border: 1px solid #cbd7d4; border-radius: .55rem; margin: 1rem 0; padding: 1.25rem; overflow-wrap: anywhere}
+    h1,h2,h3,p {margin: 0 0 .65rem} h2 {font-size: 1.35rem} h3 {font-size: 1.05rem; margin-top: 1.25rem}
+    .handle {color: #435a60} fieldset {padding: 0; border: 0; margin: 1rem 0 0}
+    legend {padding: 0; margin-bottom: .65rem} button {font: inherit; padding: .45rem 1.1rem; margin-right: .4rem; background: white; color: #174941; border: 1px solid #528177; border-radius: .3rem; cursor:pointer}
+    button:hover,button:focus-visible {background:#e7f4f0} a {color:#125a50} li {margin-bottom:.35rem}
+  </style>
+</head>
+<body>
+<main>
+  <h1>Your creator shortlist</h1>
+  {% for slot in slots %}
+    <article aria-labelledby="creator-{{ slot.id }}">
+      <h2 id="creator-{{ slot.id }}">{{ slot.name }}</h2>
+      <p class="handle">{{ slot.handle }}</p>
+      {% if slot.prompt %}
+        <form method="post" action="{% url 'slot-recognition' pk=slot.id %}">
+          {% csrf_token %}
+          <fieldset><legend>{{ slot.prompt }}</legend>
+            <button name="response" value="Yes">Yes</button>
+            <button name="response" value="No">No</button>
+            <button name="response" value="Unsure">Unsure</button>
+          </fieldset>
+        </form>
+      {% else %}
+        <p>{% if slot.bucket == 1 %}Proven Sponsored Creators{% else %}Untapped in Your Category{% endif %} · Rank {{ slot.rank }}</p>
+        <p>{{ slot.fit_sentence }}</p>
+        <p><a href="{{ slot.fit_example.url }}">Watch fit example</a> · {{ slot.fit_example.published_on }} · Video language {{ slot.fit_example.language }}</p>
+        <p>Audience geography {{ slot.audience_geography }}</p>
+        <h3>Format reach</h3>
+        <ul>{% for format, reach in slot.reach.items %}
+          <li>{{ format }} · {{ reach.median_views|default_if_none:"Unknown" }} median views across {{ reach.count }} uploads{% if not reach.qualified %} · Below eligibility floor{% endif %}</li>
+        {% endfor %}</ul>
+        <h3>Sponsorship evidence</h3>
+        <p>{{ slot.sponsorship.start }} through {{ slot.sponsorship.end }} · {{ slot.sponsorship.assessable }} of {{ slot.sponsorship.sampled }} sampled videos assessable</p>
+        {% if slot.sponsorship.statement %}<p>{{ slot.sponsorship.statement }}</p>{% endif %}
+        {% if slot.sponsorship.placements %}<ul>{% for placement in slot.sponsorship.placements %}
+          <li><a href="{{ placement.url }}">{{ placement.advertiser }} · {{ placement.published_on }}</a> · {{ placement.scope }} · {{ placement.disclosure }}</li>
+        {% endfor %}</ul>{% endif %}
+        <h3>Observed buying intent</h3>
+        {% with intent=slot.observed_buying_intent %}
+          {% if intent.state == 'unavailable' %}<p>Comments unavailable.</p>{% else %}
+            <p>{{ intent.distinct }} distinct qualifying commenters in {{ intent.read }} sampled comments across {{ intent.videos|length }} selected videos{% if intent.state == 'partial' %} · Partial sample{% endif %}</p>
+          {% endif %}
+          {% if intent.comment_links %}<ul>{% for link in intent.comment_links %}<li><a href="{{ link }}">Original comment {{ forloop.counter }}</a></li>{% endfor %}</ul>{% endif %}
+        {% endwith %}
+        <h3>Ask this creator for a quote</h3>
+        <p>{% if slot.contact.type == 'business_email' %}<a href="mailto:{{ slot.contact.value }}">{{ slot.contact.value }}</a>
+          {% elif slot.contact.type == 'management_form' %}<a href="{{ slot.contact.value }}">Management inquiry form</a>
+          {% else %}<a href="{{ slot.contact.value }}">Business DM</a>{% endif %}
+          · <a href="{{ slot.contact.source }}">Public source</a> · Verified {{ slot.contact.verified_on }}</p>
+        <p>Your recognition response · {{ slot.recognition }}</p>
+      {% endif %}
+    </article>
+  {% endfor %}
+</main>
+</body>
+</html>

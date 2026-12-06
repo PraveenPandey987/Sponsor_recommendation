@@ -1,17 +1,24 @@
 from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_http_methods
 
 from .delivery import operations_snapshot, publish_delivery
-from .models import Brief
+from .models import Brief, Delivery, Slot
 from .review_views import json_object
 from .views import authenticated
 
 
 @never_cache
 @authenticated
-@require_POST
+@require_http_methods(["GET", "POST"])
 def publish(request, pk):
+    if request.method == "GET":
+        delivery = get_object_or_404(
+            Delivery, brief_id=pk, brief__owner=request.user, delivered_at__isnull=False
+        )
+        return JsonResponse(_owner_list(delivery))
     if not request.user.is_staff:
         return JsonResponse({"error": "Pilot lead required."}, status=403)
     try:
@@ -25,3 +32,68 @@ def publish(request, pk):
     except (ValueError, KeyError, TypeError) as exc:
         return JsonResponse({"error": str(exc)}, status=422)
     return JsonResponse(operations_snapshot(delivery), status=201 if created else 200)
+
+
+def _owner_slot(slot):
+    identity = {
+        "id": slot.pk,
+        "channel_id": slot.channel_id,
+        "name": slot.evidence["name"],
+        "handle": slot.evidence["handle"],
+    }
+    if slot.recognition is None:
+        return {**identity, "prompt": "Before today, had you heard of this creator?"}
+    return {**slot.evidence, **identity, "recognition": slot.recognition}
+
+
+def _owner_list(delivery):
+    return {
+        "id": delivery.pk,
+        "delivered_at": delivery.delivered_at,
+        "slots": [_owner_slot(slot) for slot in delivery.slots.order_by("pk")],
+    }
+
+
+@never_cache
+@authenticated
+@require_GET
+def slots(request, pk, html=False):
+    delivery = get_object_or_404(
+        Delivery, pk=pk, brief__owner=request.user, delivered_at__isnull=False
+    )
+    data = _owner_list(delivery)
+    if html:
+        return render(request, "pilot/cards.html", data)
+    return JsonResponse(data)
+
+
+@never_cache
+@authenticated
+@require_GET
+def slot_detail(request, pk):
+    slot = get_object_or_404(Slot, pk=pk, delivery__brief__owner=request.user)
+    return JsonResponse(_owner_slot(slot))
+
+
+@never_cache
+@authenticated
+@require_http_methods(["PUT", "POST"])
+def recognize(request, pk):
+    slot = get_object_or_404(Slot, pk=pk, delivery__brief__owner=request.user)
+    try:
+        data = json_object(request) if request.content_type == "application/json" else request.POST
+        answer = data.get("response")
+        if answer not in ("Yes", "No", "Unsure"):
+            raise ValueError("Choose Yes, No or Unsure.")
+    except (ValueError, TypeError) as exc:
+        return JsonResponse({"error": str(exc)}, status=422)
+    # A conditional write makes the first choice permanent even across overlapping requests.
+    Slot.objects.filter(pk=slot.pk, recognition__isnull=True).update(
+        recognition=answer, recognized_at=timezone.now()
+    )
+    slot.refresh_from_db()
+    if slot.recognition != answer:
+        return JsonResponse({"error": "First recognition is already recorded."}, status=409)
+    if request.method == "POST" and request.content_type != "application/json":
+        return redirect("delivery-cards", pk=slot.delivery_id)
+    return JsonResponse(_owner_slot(slot))

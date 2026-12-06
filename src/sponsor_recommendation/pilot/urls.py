@@ -3,6 +3,10 @@ from django.urls import path
 from . import delivery_views, review_views, views
 
 urlpatterns = [
+    path("deliveries/<int:pk>/slots/", delivery_views.slots),
+    path("deliveries/<int:pk>/cards/", delivery_views.slots, {"html": True}, name="delivery-cards"),
+    path("slots/<int:pk>/", delivery_views.slot_detail),
+    path("slots/<int:pk>/recognition/", delivery_views.recognize, name="slot-recognition"),
     path("briefs/<int:pk>/delivery/", delivery_views.publish),
     path("reviews/<int:pk>/", review_views.draft),
     path("reviews/<int:pk>/decision/", review_views.decision),

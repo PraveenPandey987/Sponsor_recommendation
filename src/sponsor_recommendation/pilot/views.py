@@ -4,11 +4,12 @@ from functools import wraps
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .intake import BriefFields, approval_errors
-from .models import Brief
+from .models import Brief, CardReview, Delivery
 
 
 def authenticated(view):
@@ -106,10 +107,21 @@ def roster(request):
     )
 
 
+@never_cache
 @authenticated
 @require_GET
 def candidates(request, pk):
     brief = get_object_or_404(Brief, pk=pk, owner=request.user)
+    if (
+        Delivery.objects.filter(brief=brief).exists()
+        or CardReview.objects.filter(assessment__candidate__brief=brief).exists()
+    ):
+        return JsonResponse(
+            {
+                "error": "Creator evidence for this brief is available through reviewed shortlist cards."
+            },
+            status=403,
+        )
     records = (
         brief.candidates.order_by("channel_id")
         .select_related("assessment")
