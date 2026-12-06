@@ -60,12 +60,16 @@ def rank_candidates(candidates, profile, reviews):
     return rows
 
 
+def reviewed_fit_fields(row):
+    card = {
+        k: row[k] for k in ("channel_id", "bucket", "rank", "fit_sentence", "audience_geography")
+    }
+    card["fit_example"] = {k: row["fit_example"][k] for k in ("url", "published_on", "language")}
+    return card
+
+
 def brand_card(row, *, recognition):
     """Project ranking fields using the delivery's stored first-recognition response."""
-    card = {"channel_id": row["channel_id"]}
     if recognition in ("Yes", "No", "Unsure"):
-        card.update({k: row[k] for k in ("bucket", "rank", "fit_sentence", "audience_geography")})
-        card["fit_example"] = {
-            k: row["fit_example"][k] for k in ("url", "published_on", "language")
-        }
-    return card
+        return reviewed_fit_fields(row)
+    return {"channel_id": row["channel_id"]}

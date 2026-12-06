@@ -96,3 +96,31 @@ class CardReview(models.Model):
     decision = models.JSONField(default=dict)
     seconds = models.PositiveIntegerField(default=0)
     recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class Delivery(models.Model):
+    brief = models.OneToOneField(Brief, on_delete=models.PROTECT)
+    profile = models.ForeignKey(ScoringProfile, on_delete=models.PROTECT)
+    delivered_at = models.DateTimeField(null=True)
+    reason = models.TextField(blank=True)
+    unfilled = models.PositiveSmallIntegerField()
+
+
+class Slot(models.Model):
+    delivery = models.ForeignKey(Delivery, on_delete=models.PROTECT, related_name="slots")
+    review = models.ForeignKey(CardReview, on_delete=models.PROTECT)
+    channel_id = models.CharField(max_length=128)
+    bucket = models.PositiveSmallIntegerField()
+    rank = models.PositiveSmallIntegerField()
+    evidence = models.JSONField()
+    prior_match = models.BooleanField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["delivery", "channel_id"], name="one_channel_per_delivery"
+            ),
+            models.UniqueConstraint(
+                fields=["delivery", "bucket", "rank"], name="one_rank_per_bucket"
+            ),
+        ]
