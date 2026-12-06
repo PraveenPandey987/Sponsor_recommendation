@@ -2,6 +2,7 @@
 
 from calendar import monthrange
 from datetime import date
+from statistics import median
 
 
 def six_months_before(day):
@@ -47,8 +48,36 @@ def sponsorship_sample(uploads, cutoff):
     }
 
 
+def format_reach(window, requested):
+    formats = ("Long-form", "Shorts") if requested == "Either" else (requested,)
+    newest = sorted(window, key=lambda u: (u["published_on"], u["video_id"]), reverse=True)
+    result = {}
+    for fmt in formats:
+        selected = [u for u in newest if u.get("format") == fmt][:10]
+        counts = [u.get("views") for u in selected]
+        observed = bool(counts) and all(type(n) is int and n >= 0 for n in counts)
+        middle = median(counts) if observed else None
+        reason = None
+        if len(selected) < 5:
+            reason = "too_few_uploads"
+        elif middle is None:
+            reason = "unknown_views"
+        elif middle < 1000:
+            reason = "low_median_views"
+        result[fmt] = {
+            "ids": [u["video_id"] for u in selected],
+            "count": len(selected),
+            "median_views": middle,
+            "qualified": reason is None,
+            "reason": reason,
+        }
+    return result
+
+
 def assess(brief, evidence, cutoff):
     uploads = evidence["uploads"]
     if not isinstance(uploads, list):
         raise ValueError("uploads must be an inventory list")
-    return {"sample": sponsorship_sample(uploads, cutoff)}
+    sample = sponsorship_sample(uploads, cutoff)
+    window = [u for u in uploads if sample["start"] <= u["published_on"] < sample["cutoff"]]
+    return {"sample": sample, "reach": format_reach(window, brief.details["placement_format"])}
