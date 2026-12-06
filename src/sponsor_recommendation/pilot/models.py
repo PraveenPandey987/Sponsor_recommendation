@@ -19,6 +19,9 @@ class Brief(models.Model):
 
 
 class Candidate(models.Model):
+    assessment = models.ForeignKey(
+        "Qualification", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="candidates")
     channel_id = models.CharField(max_length=128)
 
@@ -49,5 +52,20 @@ class DiscoveryHit(models.Model):
             models.UniqueConstraint(
                 fields=["candidate", "track", "kind", "query", "language", "video_id"],
                 name="unique_discovery_hit",
+            )
+        ]
+
+
+class Qualification(models.Model):
+    candidate = models.ForeignKey(Candidate, on_delete=models.CASCADE, related_name="assessments")
+    cutoff = models.DateField()
+    digest = models.CharField(max_length=64)
+    result = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["candidate", "cutoff", "digest"], name="unique_qualification_revision"
             )
         ]
