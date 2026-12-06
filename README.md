@@ -81,3 +81,17 @@ Provide timestamps with an offset and a stable, brief-scoped author key for dist
 The candidate response includes the actual review span, video IDs, reach per format, assessable fraction, language breakdown, observed intent, reasons and dated adjacent-sponsor badges. A missing bucket means either pending assessment or ineligible; inspect `qualification` to distinguish them. Recorded revisions are scoped to one candidate. Replaying identical results reuses a revision, and processing an older cutoff preserves the more recent projection. A provisional bucket still requires the later contact and card checks before delivery.
 
 The [E2 end-to-end contract](contracts/e2/qualification_contract.py) exercises both discovery tracks, the assessment command and the owner’s HTTP response. Changing a single commenter identity switches qualification from Bucket 2 to ineligible. CI checks the original contract fingerprint and runs E1 and E2 in the default suite.
+
+### Calibrate and rank an approved brief
+
+1. Prepare a scoring package from the pilot lead’s human-labeled reference videos. The [synthetic test package](contracts/e3/fixture_profile.json) illustrates the JSON fields. Supply the selected niches, regional language strata, both formats, dated examples, fit judgments, extraction version and effective date. Count anchors use raw distinct-commenter counts and are interpolated in log1p space. Rate anchors use distinct commenters per 1,000 sampled views. The pilot lead chooses the anchors after reviewing the real reference set.
+2. Run `python manage.py scoring_profile validate package.json`. Use `draft` to save a complete package for review. After approval, run `python manage.py scoring_profile freeze package.json`. Run `python manage.py scoring_profile replay VERSION` to inspect each stored example. Frozen versions can be replayed, and revisions require a new version identifier.
+3. Prepare one fit review per currently eligible channel. Use the assessment ID printed by `assess_candidate`, a video ID from that assessment’s sponsorship sample, a rubric label, and one approved sentence explaining the match to the brief’s buyer, problem and activity. For example:
+
+   ```json
+   {"brief_id": 1, "reviews": {"channel-A": {"assessment_id": 7, "label": "strong", "video_id": "video-A", "sentence": "This Hindi video shows programmers how to manage wrist pain while coding."}}}
+   ```
+
+4. Run `python manage.py rank_brief BRIEF_ID VERSION reviews.json`. The operator receives JSON with the assessment and profile identifiers, score breakdowns, dated fit videos and ranks. Ties use channel ID in ascending order. A stale assessment ID or missing review identifies a packet that needs correction.
+
+The brand card projection accepts the stored recognition response and exposes the within-bucket rank and reviewed fit evidence after recognition. Delivery, recognition storage and contact routes belong to E4. The [E3 end-to-end contract](contracts/e3/ranking_contract.py) freezes a fixture, qualifies creators from reviewed inventories and exercises both ranking runs through the operator commands.
