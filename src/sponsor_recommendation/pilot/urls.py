@@ -1,8 +1,9 @@
 from django.urls import path
 
-from . import delivery_views, outreach, review_views, views
+from . import delivery_views, outcomes, outreach, review_views, views
 
 urlpatterns = [
+    path("briefs/<int:pk>/outcome/", outcomes.outcome),
     path("slots/<int:pk>/outreach/", outreach.confirm_send),
     path("deliveries/<int:pk>/slots/", delivery_views.slots),
     path("deliveries/<int:pk>/cards/", delivery_views.slots, {"html": True}, name="delivery-cards"),
