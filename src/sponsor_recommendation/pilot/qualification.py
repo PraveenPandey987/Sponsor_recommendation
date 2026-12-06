@@ -77,7 +77,52 @@ def format_reach(window, requested):
     return result
 
 
+def eligibility(reach, coverage, intent, channel_created, cutoff):
+    reasons = []
+    badges = []
+    direct = False
+    unresolved = False
+    for video in coverage["videos"]:
+        unresolved |= video["unresolved_rival"]
+        for placement in video["placements"]:
+            if placement["scope"] == "direct":
+                direct = True
+            elif placement["scope"] == "adjacent":
+                badges.append(
+                    {
+                        "advertiser": placement["advertiser"],
+                        "video_id": video["video_id"],
+                        "published_on": video["published_on"],
+                    }
+                )
+    if not any(fmt["qualified"] for fmt in reach.values()):
+        return {"bucket": None, "reasons": ["insufficient_reach"], "badges": []}
+    if direct:
+        return {"bucket": 1, "reasons": [], "badges": []}
+    if channel_created is None:
+        reasons.append("unknown_channel_history")
+    elif date.fromisoformat(channel_created) > six_months_before(cutoff):
+        reasons.append("insufficient_channel_history")
+    if coverage["sampled"] == 0 or 5 * coverage["assessable"] < 4 * coverage["sampled"]:
+        reasons.append("insufficient_sponsorship_coverage")
+    if unresolved:
+        reasons.append("unresolved_product")
+    if intent["state"] == "partial":
+        reasons.append("incomplete_comment_sample")
+    if intent["distinct"] < 5:
+        reasons.append("insufficient_buying_intent")
+    elif intent["rate_per_1000"] is None and intent["state"] != "partial":
+        reasons.append("unknown_intent_rate")
+    return {
+        "bucket": None if reasons else 2,
+        "reasons": reasons,
+        "badges": [] if reasons else badges,
+    }
+
+
 def assess(brief, evidence, cutoff):
+    if evidence.get("inventory_complete", True) is not True:
+        raise ValueError("Assessment requires a complete upload inventory.")
     uploads = evidence["uploads"]
     if not isinstance(uploads, list):
         raise ValueError("uploads must be an inventory list")
@@ -85,9 +130,15 @@ def assess(brief, evidence, cutoff):
     window = [u for u in uploads if sample["start"] <= u["published_on"] < sample["cutoff"]]
     indexed = {u["video_id"]: u for u in window}
     coverage = sponsorship_coverage([indexed[vid] for vid in sample["ids"]], brief.payload())
+    reach = format_reach(window, brief.details["placement_format"])
+    intent = observed_intent(window)
+    created = evidence.get("channel_created")
     return {
+        **eligibility(reach, coverage, intent, created, cutoff),
+        "provisional": True,
+        "channel_created": created,
         "sample": sample,
-        "reach": format_reach(window, brief.details["placement_format"]),
+        "reach": reach,
         "coverage": coverage,
-        "intent": observed_intent(window),
+        "intent": intent,
     }

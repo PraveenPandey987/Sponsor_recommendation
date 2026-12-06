@@ -136,10 +136,19 @@ def candidates(request, pk):
             for hit in sorted(candidate.hits.all(), key=lambda item: item.pk)
         ]
         assessment = candidate.assessment.result if candidate.assessment_id else None
+        if assessment and "intent" in assessment:
+            assessment = {
+                **assessment,
+                "intent": {
+                    key: value
+                    for key, value in assessment["intent"].items()
+                    if key != "bucket1_intent_points"
+                },
+            }
         result.append(
             {
                 "channel_id": candidate.channel_id,
-                "bucket": None,
+                "bucket": assessment.get("bucket") if assessment else None,
                 "hits": hits,
                 "qualification": assessment,
             }

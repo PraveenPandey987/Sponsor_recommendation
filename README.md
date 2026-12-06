@@ -46,8 +46,38 @@ Run `python manage.py migrate`, create a local staff account with `python manage
 2. PATCH draft details at `/api/briefs/{id}/`. Supply product, category, price_tier, buyer, problem, activity, region, languages, placement_format, boundary, in_scope and out_of_scope. Supply rivals and prior_shortlist as lists. Use language codes such as `hi`. Enter problem and activity phrases in the primary buyer language. For each additional language supply `search_phrases`, for example `{"hi":{"problem":"कलाई में दर्द","activity":"घर पर कोडिंग"}}`.
 3. POST `{}` to `/api/briefs/{id}/approve/`. Invalid fields return HTTP 422 and a field-level error. Approval freezes the brief.
 4. From the project shell run `python manage.py discover_brief ID` to search both tracks. For live YouTube search configure `YOUTUBE_API_KEY`. Use `--track A` or `--track B` for a single track, and `--pages N` to change the live page budget per query. A failed provider call returns a command error. Rerunning retains unique query/video hits.
-5. GET `/api/briefs/{id}/candidates/` as the campaign owner. Each creator has its original queries, dated videos, and track-specific evidence. Bucket assignment begins in the next epic.
+5. GET `/api/briefs/{id}/candidates/` as the campaign owner. Each creator has its original queries, dated videos, and track-specific evidence. After qualification the same endpoint returns its provisional bucket or exclusion reasons.
 
 For deterministic, offline runs use `--recording path/to/search.json`. Each row has `query`, `language` and `results`; each result supplies `channel_id`, `video_id`, `published_on` (ISO date) and `title`. Optional fields include timestamp in seconds, disclosure, advertiser, product, reviewed_on and fit_evidence. Live description parsing recognizes explicit “Sponsored by … for …” lines. Timestamped segment evidence can also come from recorded imports.
 
 The [E1 end-to-end contract](contracts/e1/test_owner_discovery.py) uses a real HTTP server, session and CSRF checks, a database and the discovery command, with recorded search responses. It runs in the default pytest suite. CI checks its Git blob against the test-first baseline. An intentional change to the parent acceptance contract requires updating the test and its fingerprint together.
+
+## E2 qualification
+
+After discovery, run `python manage.py assess_candidate BRIEF_ID CHANNEL_ID observations.json`. This operator command evaluates reviewed observations against the approved brief. It accepts candidates discovered by either search track. The example below shows one video in the input format. For an assessment, supply the channel inventory for the six-month window plus enough older uploads to extend a sparse sample toward 30, or the remaining lifetime inventory.
+
+```json
+{
+  "brief_id": 1, "channel_id": "C", "channel_created": "2025-11-03", "as_of": "2026-07-01",
+  "inventory_complete": true,
+  "uploads": [{
+    "video_id": "V1", "published_on": "2026-04-01", "language": "hi",
+    "format": "Long-form", "views": 1200, "relevant": true,
+    "spoken_reviewed": true,
+    "placements": [{"paid": true, "advertiser": "R", "product": "cleanser",
+                    "disclosure": "Paid collaboration with R", "timestamp": 90,
+                    "scope": "direct", "reviewed_on": "2026-06-30"}],
+    "comment_status": "complete", "available_top_level": 1,
+    "comments": [{"id": "c1", "author": "scoped-viewer-key", "published_at": "2026-04-02T00:00:00Z",
+                  "text": "Where can I buy this?", "buying_intent": true}]
+  }]
+}
+```
+
+Use ISO calendar dates (`YYYY-MM-DD`). The cutoff excludes uploads on that date. The command treats each packet as the operator’s complete inventory snapshot as of that date and rejects packets explicitly marked incomplete. Keep video IDs unique. The operator supplies verified placement format, brief-specific relevance and buying-intent labels. Set `spoken_reviewed` only after checking spoken disclosures. An explicit paid disclosure with an identified advertiser can establish assessability independently. A plausible multi-category advertiser with an unknown promoted product remains unresolved. Use `plausible_direct: true` for such a company when it is absent from the original rival list.
+
+Provide timestamps with an offset and a stable, brief-scoped author key for distinct counting. Add `parent_id` to replies. For a complete comment sample, provide all available top-level comments or at least the newest 100 and the known total. Mark incomplete retrieval `partial`; other states are `disabled` and `unavailable`. The stored assessment retains sample depths and supporting video/comment IDs. Author keys are used in memory for deduplication.
+
+The candidate response includes the actual review span, video IDs, reach per format, assessable fraction, language breakdown, observed intent, reasons and dated adjacent-sponsor badges. A missing bucket means either pending assessment or ineligible; inspect `qualification` to distinguish them. Recorded revisions are scoped to one candidate. Replaying identical results reuses a revision, and processing an older cutoff preserves the more recent projection. A provisional bucket still requires the later contact and card checks before delivery.
+
+The [E2 end-to-end contract](contracts/e2/qualification_contract.py) exercises both discovery tracks, the assessment command and the owner’s HTTP response. Changing a single commenter identity switches qualification from Bucket 2 to ineligible. CI checks the original contract fingerprint and runs E1 and E2 in the default suite.
