@@ -110,7 +110,11 @@ def roster(request):
 @require_GET
 def candidates(request, pk):
     brief = get_object_or_404(Brief, pk=pk, owner=request.user)
-    records = brief.candidates.order_by("channel_id").prefetch_related("hits")
+    records = (
+        brief.candidates.order_by("channel_id")
+        .select_related("assessment")
+        .prefetch_related("hits")
+    )
     result = []
     for candidate in records:
         hits = [
@@ -131,5 +135,13 @@ def candidates(request, pk):
             }
             for hit in sorted(candidate.hits.all(), key=lambda item: item.pk)
         ]
-        result.append({"channel_id": candidate.channel_id, "bucket": None, "hits": hits})
+        assessment = candidate.assessment.result if candidate.assessment_id else None
+        result.append(
+            {
+                "channel_id": candidate.channel_id,
+                "bucket": None,
+                "hits": hits,
+                "qualification": assessment,
+            }
+        )
     return JsonResponse({"candidates": result})

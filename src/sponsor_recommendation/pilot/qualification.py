@@ -4,6 +4,7 @@ from calendar import monthrange
 from datetime import date
 from statistics import median
 
+from .intent import observed_intent
 from .sponsorship import sponsorship_coverage
 
 
@@ -88,4 +89,5 @@ def assess(brief, evidence, cutoff):
         "sample": sample,
         "reach": format_reach(window, brief.details["placement_format"]),
         "coverage": coverage,
+        "intent": observed_intent(window),
     }
