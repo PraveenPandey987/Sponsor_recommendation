@@ -1,0 +1,76 @@
+{% extends "pilot/base.html" %}
+{% load tz %}
+{% block title %}Pilot report{% endblock %}
+{% block content %}
+<div class="row">
+  <h1>Pilot report</h1>
+  <p class="pill">{% if report.provisional %}Provisional{% else %}Final{% endif %} · {{ report.as_of|timezone:"Asia/Kolkata"|date:"j M Y, H:i" }} IST</p>
+</div>
+<div class="grid">
+  <section class="panel">
+    <h2>True discoveries contacted</h2>
+    <strong style="font-size:2.3rem" data-true-total>{{ report.true_requests }}</strong>
+    <p class="muted">Each creator counts once per delivered shortlist.</p>
+  </section>
+  <section class="panel">
+    <h2>Pilot outcome</h2>
+    <strong>{% if report.result == "pass" %}Passed{% elif report.result == "fail" %}Below target{% elif report.result == "pending" %}Pending{% else %}Insufficient data{% endif %}</strong>
+    <p class="muted">At least 60% of brands with a delivered shortlist must pass.</p>
+  </section>
+</div>
+<section class="panel">
+  <h2>Brand outcomes</h2>
+  <table>
+    <thead><tr><th scope="col">Cohort</th><th scope="col">Delivered / enrolled</th><th scope="col">Passed / delivered</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Overall</th>
+        <td>{% include "pilot/ratio.html" with ratio=report.overall.coverage %}</td>
+        <td>{% include "pilot/ratio.html" with ratio=report.overall.pass_rate %}</td>
+      </tr>
+      {% for cohort, counts in report.cohorts.items %}
+        <tr><th scope="row">{% if cohort == "established" %}Established category{% else %}Zero-to-one{% endif %}</th>
+          <td>{% include "pilot/ratio.html" with ratio=counts.coverage %}</td>
+          <td>{% include "pilot/ratio.html" with ratio=counts.pass_rate %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="panel">
+  <h2>Quote requests by bucket</h2>
+  <p class="muted">Rates include every delivered slot, even when the brand never opened the card.</p>
+  {% for bucket, counts in report.buckets.items %}
+    <h3>{% if bucket == 1 %}Proven Sponsored Creators{% else %}Untapped in Your Category{% endif %}</h3>
+    <table>
+      <thead><tr><th scope="col">Rank</th><th scope="col">True discoveries / slots</th><th scope="col">All requests / slots</th><th scope="col">Views</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">All</th>
+          <td>{% include "pilot/ratio.html" with ratio=counts.true_requests_per_slot %}</td>
+          <td>{% include "pilot/ratio.html" with ratio=counts.all_requests_per_slot %}</td>
+          <td>{{ counts.views }}</td>
+        </tr>
+        {% for rank, row in counts.ranks.items %}
+          <tr><th scope="row">{{ rank }}</th>
+            <td>{% include "pilot/ratio.html" with ratio=row.true_requests_per_slot %}</td>
+            <td>{% include "pilot/ratio.html" with ratio=row.all_requests_per_slot %}</td>
+            <td>{{ row.views }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endfor %}
+</section>
+<section class="panel">
+  <h2>Track B · Zero-to-one</h2>
+  {% with track=report.track_b %}
+    <strong>{% if track.decision == "larger_pilot" %}Run a larger pilot{% elif track.decision == "diagnose" %}Investigate shortfalls before expanding{% else %}Recommendation pending{% endif %}</strong>
+    <p>{{ track.resolved }}/{{ track.enrolled }} enrolled brands have a final outcome.</p>
+    {% if track.failure_stages %}
+      <h3>Shortfalls by stage</h3>
+      <ul>{% for stage, count in track.failure_stages.items %}
+        <li>{% if stage == "buyer_action" %}Buyer action{% else %}{{ stage|capfirst }}{% endif %} · {{ count }}</li>
+      {% endfor %}</ul>
+    {% endif %}
+  {% endwith %}
+</section>
+{% endblock %}

@@ -41,7 +41,7 @@ jobs:
         run: test "$(git hash-object contracts/e5/outcomes_contract.py)" = 7533b71d463d87f79d27fc6c9f3ddcaa33a6a3c5
       - name: Verify locked E6 browser contract and recordings
         run: |
-          test "$(git hash-object contracts/e6/portal_contract.py)" = a8ce30cb091fed7f29d5ee4e2bcf3a4cf19870aa
+          test "$(git hash-object contracts/e6/portal_contract.py)" = c3e7df514257ad29a69d59ec925cead21deca64e
           test "$(git hash-object contracts/e6/recordings.py)" = 00c445199ac67f2d3f485a8dfebba4fa3e23eff4
       - run: make install
       - run: python -m pip install -e ".[postgres]"

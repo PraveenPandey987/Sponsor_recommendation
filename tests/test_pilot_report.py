@@ -62,8 +62,8 @@ def test_two_bucket_denominators_include_unopened_deliveries(published_slot, lea
     assert report["overall"]["pass_rate"]["numerator"] == 1
 
 
-@pytest.mark.django_db
-def test_threshold_replays_at_three_then_two_out_of_five(published_slot, lead):
+@pytest.fixture
+def reconciled_pilot(published_slot):
     records = []
     for i in range(5):
         s = published_slot(2, cohort="zero_to_one" if i == 4 else "established")
@@ -80,6 +80,12 @@ def test_threshold_replays_at_three_then_two_out_of_five(published_slot, lead):
         Delivery.objects.create(
             brief=brief, profile=s.delivery.profile, reason="no candidates", unfilled=10
         )
+    return records
+
+
+@pytest.mark.django_db
+def test_threshold_replays_at_three_then_two_out_of_five(reconciled_pilot, lead):
+    records = reconciled_pilot
     report = lead.get("/api/pilot/report/").json()
     assert (
         report["overall"]["coverage"]["rate"] == 0.5
@@ -135,3 +141,35 @@ def test_historical_report_excludes_later_events_and_enrollments(published_slot,
     assert report["provisional"] and report["result"] == "pending"
     assert report["overall"]["coverage"]["denominator"] == 1
     assert report["buckets"]["2"]["true_requests_per_slot"]["numerator"] == 0
+
+
+@pytest.mark.django_db
+def test_final_dashboard_reconciles_with_e5(reconciled_pilot, lead):
+    response = lead.get("/portal/report/")
+    assert response.status_code == 200
+    html = response.content.decode()
+    for expected in ("Final", "5/10", "3/5", "4/8", "2/4", "1/2", "1/1", "Run a larger pilot"):
+        assert expected in html
+    assert "data-true-total>9<" in html
+    assert response.context["report"]["track_b"]["decision"] == "larger_pilot"
+
+
+@pytest.mark.django_db
+def test_provisional_dashboard_preserves_zero_and_unopened_slots(published_slot, lead):
+    slot = published_slot()
+    published_slot(2, slot.delivery)
+    response = lead.get("/portal/report/", {"as_of": "2026-07-10"})
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Provisional" in html and "0/0 · Undefined" in html and "0/2" in html
+    assert "data-true-total>0<" in html
+    assert lead.get("/portal/report/", {"as_of": "tomorrow"}).status_code == 422
+
+
+@pytest.mark.django_db
+def test_owner_cannot_view_other_brands_results(published_slot, owner_client):
+    slot = published_slot()
+    for url in ("/portal/report/", "/api/pilot/report/"):
+        response = owner_client.get(url)
+        assert response.status_code == 403
+        assert slot.delivery.brief.brand not in response.content.decode()

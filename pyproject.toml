@@ -23,7 +23,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "sponsor_recommendation.settings"
 testpaths = ["tests", "contracts"]
-python_files = ["test_*.py", "*_test.py", "qualification_contract.py", "ranking_contract.py", "shortlist_contract.py", "outcomes_contract.py"]
+python_files = ["test_*.py", "*_test.py", "qualification_contract.py", "ranking_contract.py", "shortlist_contract.py", "outcomes_contract.py", "portal_contract.py", "cards_browser.py"]
 addopts = ["--strict-config", "--strict-markers", "-ra"]
 
 [tool.ruff]

@@ -1,6 +1,6 @@
 # Sponsor Recommendation
 
-Django scaffold for the YouTube creator-discovery pilot. The application lives in `src/sponsor_recommendation/` and its tests in `tests/`. The pilot backlog is tracked in [GitHub Issues](https://github.com/PraveenPandey987/Sponsor_recommendation/issues).
+This Django application helps a brand discover YouTube creators, inspect reviewed evidence, request quotes and track confirmed outreach. See the [pilot backlog](https://github.com/PraveenPandey987/Sponsor_recommendation/issues).
 
 ## Local setup
 
@@ -38,7 +38,19 @@ Run `make check` for linting, formatting verification, Django checks and pytest 
 
 Open `http://127.0.0.1:8000/health/` for process liveness. It returns `{"status":"ok"}`.
 
-## Pilot enrollment and discovery
+## Run the browser pilot
+
+1. Install the development dependencies above. Run `python manage.py migrate` and create a local pilot lead with `python manage.py createsuperuser`. The lead can also review candidates. Use separate owner accounts for real campaigns.
+2. If the ignored `.env` file is missing, copy `.env.example` to `.env`. Set a shared random `DJANGO_SECRET_KEY`, `YOUTUBE_API_KEY`, `GEMINI_API_KEY` and an available Gemini Flash model in `GEMINI_MODEL`. Process environment variables take priority. Restart both processes after changes.
+3. Configure `PILOT_SOURCE_POLICIES` as one line of JSON. Each enabled source (`youtube`, `sponsorblock`, `transcript`, `audio`, `gemini`) needs approved uses and a positive retention period in days. An empty object disables live retrieval. See the example entry in `.env.example`. Only allow extraction, display or export when permitted.
+4. For timed speech, configure an authorized transcript endpoint or a YouTube OAuth token with permission to download the relevant caption tracks. Optional authorized audio can be transcribed by Gemini Flash. The example file documents the endpoint responses. Missing speech coverage stays visible to reviewers.
+5. Start `python manage.py runserver` and `python manage.py work_discovery` in separate terminals with the same environment and database. Schedule `python manage.py expire_evidence` to purge expired observations. Use `work_discovery --once` to drain currently runnable work in a local check.
+6. Sign in at [the portal](http://127.0.0.1:8000/portal/). Select **New brief**, confirm the campaign and select **Find creators**. A staff lead or assigned reviewer uses **Review** to check evidence, correct claims and verify business contacts. A calibrated, frozen profile is required for reviewed delivery. Reserve the fixture profile for automated tests.
+7. From the staff publication queue, preview and publish the reviewed supply. Owners open **View shortlist**, record recognition and inspect the evidence. Opening a contact route never records a send. Use **Record outreach** after sending a pricing inquiry. The lead can inspect the pilot report at `/portal/report/`.
+
+The full test suite requires Google Chrome accessible to Playwright. Run `python -m pytest contracts/e6/portal_contract.py contracts/e6/cards_browser.py` for the three browser cases alone. These exercise the real web application against recorded provider responses, without live API credentials.
+
+## Pilot enrollment and discovery API
 
 Run `python manage.py migrate`, create a local staff account with `python manage.py createsuperuser`, and start the server. Sign in at `/accounts/login/`. SQLite is the local default. To use PostgreSQL, install `.[postgres]` and set the standard libpq environment variables, including `PGDATABASE`. Set a stable `DJANGO_SECRET_KEY` when running multiple web processes.
 

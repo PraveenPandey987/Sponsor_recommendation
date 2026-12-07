@@ -1,8 +1,9 @@
 from django.urls import path
 
-from . import dashboard, portal_outreach, run_views
+from . import dashboard, portal_outreach, reporting, run_views
 
 urlpatterns = [
+    path("portal/report/", reporting.report, {"html": True}, name="pilot-report"),
     path("portal/slots/<int:pk>/outreach/", portal_outreach.confirm, name="portal-outreach"),
     path("portal/briefs/<int:pk>/", dashboard.dashboard, name="discovery-dashboard"),
     path("api/briefs/<int:pk>/runs/", run_views.runs, name="brief-runs"),

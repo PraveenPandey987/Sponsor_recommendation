@@ -4,7 +4,7 @@ from collections import Counter
 
 from django.db.models import Q
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
@@ -99,6 +99,7 @@ def pilot_report(instant):
         "track_b": expansion(diagnostics),
         "diagnostics": {"briefs": diagnostics},
         "overall": cohort_summary(total),
+        "true_requests": sum(counts["true"] for counts in buckets.values()),
         "cohorts": {k: cohort_summary(v) for k, v in cohorts.items()},
         "buckets": {
             b: {**slot_summary(c), "ranks": {r: slot_summary(v) for r, v in ranks[b].items()}}
@@ -110,14 +111,17 @@ def pilot_report(instant):
 @never_cache
 @authenticated
 @require_GET
-def report(request):
+def report(request, html=False):
     if not request.user.is_staff:
         return JsonResponse({"error": "Pilot lead required."}, status=403)
     try:
         instant = observation_time(request.GET.get("as_of"))
     except ValueError as exc:
         return JsonResponse({"error": str(exc)}, status=422)
-    return JsonResponse(pilot_report(instant))
+    data = pilot_report(instant)
+    if html:
+        return render(request, "pilot/report.html", {"report": data})
+    return JsonResponse(data)
 
 
 @never_cache
