@@ -143,6 +143,14 @@ def correct(candidate, reviewer, packet):
     ):
         raise ValueError("A correction must identify the same brief, channel and cutoff.")
     result = assess(candidate.brief, inventory, old.cutoff)
+    if "proposal" in old.result:
+        result.update(
+            source_refs=old.result["source_refs"],
+            proposal={**old.result["proposal"], "inventory": inventory},
+            corrected_from=old.result.get("corrected_from", old.digest),
+        )
+        if inventory == old.result["proposal"]["inventory"]:
+            raise ValueError("The correction did not change the assessment.")
     if result == old.result:
         raise ValueError("The correction did not change the assessment.")
     revision = record_revision(candidate, old.cutoff, result)

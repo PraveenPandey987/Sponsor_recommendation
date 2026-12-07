@@ -40,6 +40,19 @@ def assess_video(upload, brief):
                 "disclosure": claim["disclosure"],
                 "timestamp": claim.get("timestamp"),
                 "reviewed_on": claim.get("reviewed_on"),
+                **{
+                    k: claim[k]
+                    for k in (
+                        "source_refs",
+                        "end",
+                        "language",
+                        "extractor",
+                        "evidence_id",
+                        "promo_code",
+                        "landing_url",
+                    )
+                    if k in claim
+                },
             }
         )
     spoken = upload.get("spoken_reviewed") is True

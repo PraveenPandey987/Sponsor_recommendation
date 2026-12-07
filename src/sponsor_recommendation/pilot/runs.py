@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from .db_retry import retry_locked
 from .discovery import buyer_queries, competitor_queries, retain_hit
+from .evidence import SourceError, allowed
 from .models import DiscoveryRun
 from .sources import YouTubeSource
 
@@ -34,6 +35,11 @@ def search_source():
     api_key = os.environ.get("YOUTUBE_API_KEY")
     if not api_key:
         raise RunFailure("configuration", retryable=True)
+    try:
+        if not allowed("youtube", "retrieve") or not allowed("youtube", "derive"):
+            raise RunFailure("permission_denied", retryable=True)
+    except SourceError as exc:
+        raise RunFailure(exc.outcome, retryable=True) from None
     return YouTubeSource(api_key)
 
 
@@ -131,12 +137,7 @@ def commit_page(run, records, next_token):
 def _collect(run):
     candidate = run.brief.candidates.filter(pk__gt=run.last_candidate_id).order_by("pk").first()
     if candidate:
-        try:
-            from .pipeline import collect_candidate, persist_candidate
-        except ModuleNotFoundError as exc:
-            if exc.name != f"{__package__}.pipeline":
-                raise
-            raise RunFailure("configuration", retryable=True) from exc
+        from .pipeline import collect_candidate, persist_candidate
 
         prepared = collect_candidate(candidate, run.cutoff)
     with transaction.atomic():
