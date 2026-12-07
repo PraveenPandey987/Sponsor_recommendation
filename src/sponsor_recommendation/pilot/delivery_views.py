@@ -8,6 +8,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from .delivery import operations_snapshot, publish_delivery
 from .evidence import displayable
 from .models import Brief, Delivery, Slot
+from .portal_outreach import attach_outreach
 from .review_views import json_object
 from .views import authenticated
 
@@ -87,6 +88,7 @@ def slots(request, pk, html=False):
     )
     data = _owner_list(delivery, interleave=html)
     if html:
+        attach_outreach(delivery, data["slots"])
         return render(request, "pilot/cards.html", data)
     return JsonResponse(data)
 

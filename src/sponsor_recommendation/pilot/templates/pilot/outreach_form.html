@@ -1,0 +1,17 @@
+<form action="{% url 'portal-outreach' slot.id %}" method="post">
+  {% csrf_token %}
+  <input type="hidden" name="request_key" value="{{ slot.request_key }}">
+  <div class="grid">
+    <label>Send date (IST)<input type="date" name="sent_on" required value="{{ request.POST.sent_on }}"></label>
+    <label>Channel
+      <select name="channel" required>
+        <option value="">Choose a channel</option>
+        {% for value, label in slot.channels.items %}
+          <option value="{{ value }}"{% if request.POST.channel == value %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+  <p><label><input type="checkbox" name="pricing_inquiry_sent" required> I sent this creator a pricing inquiry.</label></p>
+  <button type="submit">Confirm send</button>
+</form>

@@ -1,0 +1,10 @@
+{% for send in slot.history %}
+  <p>Sent {{ send.sent_on|date:"Y-m-d" }} · {{ send.channel }} · {% if send.in_window %}Within the 14-day window{% else %}Outside the 14-day window{% endif %}</p>
+{% endfor %}
+{% if slot.recognition %}
+  <details><summary>Record outreach</summary>
+    {% include "pilot/outreach_form.html" %}
+  </details>
+{% else %}
+  <p><a href="{% url 'portal-outreach' slot.id %}">Record outreach</a></p>
+{% endif %}

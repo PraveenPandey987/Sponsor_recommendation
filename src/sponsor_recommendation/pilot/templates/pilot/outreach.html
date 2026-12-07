@@ -1,0 +1,11 @@
+{% extends "pilot/base.html" %}
+{% block title %}Record outreach{% endblock %}
+{% block content %}
+<a href="{% url 'delivery-cards' delivery_id %}">Back to shortlist</a>
+<h1>Record outreach</h1>
+<section class="panel">
+  <h2>{{ name }}</h2>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% include "pilot/outreach_form.html" %}
+</section>
+{% endblock %}
