@@ -2,8 +2,12 @@
 
 import json
 import re
+from urllib import request
 from urllib.parse import urlencode
-from urllib.request import urlopen
+
+
+def urlopen(url, **options):
+    return request.urlopen(url, **options)
 
 
 class RecordedSource:
@@ -30,6 +34,14 @@ class YouTubeSource:
             return json.load(response)
 
     def search(self, query, language):
+        token = None
+        for _ in range(self.pages):
+            records, token = self.search_page(query, language, token)
+            yield from records
+            if not token:
+                break
+
+    def search_page(self, query, language, page_token):
         params = {
             "part": "snippet",
             "type": "video",
@@ -37,16 +49,15 @@ class YouTubeSource:
             "relevanceLanguage": language,
             "maxResults": 50,
         }
-        for _ in range(self.pages):
-            page = self.fetch("search", **params)
-            ids = [item["id"]["videoId"] for item in page["items"]]
-            if ids:
-                videos = self.fetch("videos", part="snippet", id=",".join(ids))
-                for video in videos["items"]:
-                    yield video_record(video)
-            if not page.get("nextPageToken"):
-                break
-            params["pageToken"] = page["nextPageToken"]
+        if page_token:
+            params["pageToken"] = page_token
+        page = self.fetch("search", **params)
+        ids = [item["id"]["videoId"] for item in page["items"]]
+        records = []
+        if ids:
+            videos = self.fetch("videos", part="snippet", id=",".join(ids))
+            records = [video_record(video) for video in videos["items"]]
+        return records, page.get("nextPageToken")
 
 
 def video_record(video):

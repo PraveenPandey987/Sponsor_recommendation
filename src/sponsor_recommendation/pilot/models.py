@@ -155,3 +155,32 @@ class CardView(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["slot", "event_id"], name="view_event_per_slot")
         ]
+
+
+class DiscoveryRun(models.Model):
+    """One leased, resumable worker job per approved brief revision."""
+
+    brief = models.ForeignKey(Brief, on_delete=models.PROTECT, related_name="runs")
+    revision = models.PositiveIntegerField()
+    cutoff = models.DateField()
+    algorithm_version = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, default="queued")
+    stage = models.CharField(max_length=24, default="discovery")
+    query_index = models.PositiveIntegerField(default=0)
+    page_token = models.TextField(blank=True)
+    last_candidate_id = models.PositiveBigIntegerField(default=0)
+    lease_token = models.UUIDField(null=True)
+    lease_until = models.DateTimeField(null=True)
+    error = models.CharField(max_length=64, blank=True)
+    failure_stage = models.CharField(max_length=24, blank=True)
+    retryable = models.BooleanField(default=False)
+    retry_at = models.DateTimeField(null=True)
+    attempts = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["brief", "revision"], name="discovery_per_brief_revision"
+            )
+        ]

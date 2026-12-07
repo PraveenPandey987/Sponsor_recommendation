@@ -2,12 +2,11 @@
 
 from collections import Counter
 from datetime import date, timedelta
-from sqlite3 import SQLITE_BUSY, SQLITE_LOCKED
-from time import sleep
 
-from django.db import OperationalError, connection, transaction
+from django.db import transaction
 from django.utils import timezone
 
+from .db_retry import retry_locked
 from .diagnostics import evidence_snapshot
 from .models import Brief, CardReview, Delivery, Slot
 from .ranking import reviewed_fit_fields
@@ -133,20 +132,9 @@ def _publish(brief_id, version, reason):
     return delivery, True
 
 
+@retry_locked
 def publish_delivery(brief_id, version, reason=""):
-    # SQLite has no row-level locks. Retry its entire rolled-back transaction on contention.
-    for attempt in range(7):
-        try:
-            return _publish(brief_id, version, reason)
-        except OperationalError as exc:
-            code = getattr(exc.__cause__, "sqlite_errorcode", 0)
-            if (
-                connection.vendor != "sqlite"
-                or code & 255 not in (SQLITE_BUSY, SQLITE_LOCKED)
-                or attempt == 6
-            ):
-                raise
-            sleep(0.015 * 2**attempt)
+    return _publish(brief_id, version, reason)
 
 
 def operations_snapshot(delivery):
