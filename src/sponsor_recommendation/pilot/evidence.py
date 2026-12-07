@@ -119,14 +119,14 @@ def _http_failure(error):
     return "transient" if error.code >= 500 or error.code == 408 else "unavailable"
 
 
-def fetch_json(source, stage, url, *, opener=None, headers=None, body=None):
+def fetch_json(source, stage, url, *, opener=None, headers=None, body=None, text=False):
     if not allowed(source, "retrieve"):
         raise SourceError(source, stage, "permission_denied")
     req = request.Request(url, headers=headers or {}, data=body)
     retry_at = None
     try:
         with (opener or request.urlopen)(req, timeout=20) as response:
-            return json.load(response)
+            return response.read().decode("utf-8-sig") if text else json.load(response)
     except HTTPError as error:
         outcome = _http_failure(error)
         if outcome == "quota_deferred":
