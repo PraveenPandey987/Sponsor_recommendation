@@ -1,5 +1,7 @@
 from django import forms
 
+from .product_profiles import valid_taxonomy
+
 
 class BriefFields(forms.Form):
     brand = forms.CharField(max_length=200)
@@ -12,6 +14,8 @@ class BriefFields(forms.Form):
 def approval_errors(data):
     enrollment = BriefFields(data)
     errors = enrollment.errors.get_json_data()
+    if "taxonomy" in data and not valid_taxonomy(data["taxonomy"]):
+        errors["taxonomy"] = "Use category IDs and versions from the pinned taxonomy snapshot."
     for field in (
         "product",
         "category",

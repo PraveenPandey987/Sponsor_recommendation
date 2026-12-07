@@ -36,6 +36,10 @@ class GeminiFlash:
             "passages verbatim, without translation. Never infer an advertiser, payment, contact "
             "or promotion from a timestamp alone. " + instruction
         )
+        return self.structured(system, packet, schema)
+
+    def structured(self, system, packet, schema):
+        """Request a JSON object under the caller's prompt and output schema."""
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [
