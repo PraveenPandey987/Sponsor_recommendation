@@ -43,6 +43,10 @@ jobs:
         run: |
           test "$(git hash-object contracts/e6/portal_contract.py)" = c3e7df514257ad29a69d59ec925cead21deca64e
           test "$(git hash-object contracts/e6/recordings.py)" = 00c445199ac67f2d3f485a8dfebba4fa3e23eff4
+      - name: Verify locked E7 evidence contract and recordings
+        run: |
+          test "$(git hash-object contracts/e7/test_evidence_flow.py)" = 96de5eee550b7f048d1914ce5a046cd4a894957d
+          test "$(git hash-object contracts/e7/recordings.py)" = a69855c43321910f4215fa23edf2ba185041f850
       - run: make install
       - run: python -m pip install -e ".[postgres]"
       - run: make check
