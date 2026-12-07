@@ -5,6 +5,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from .delivery import operations_snapshot, publish_delivery
+from .evidence import displayable
 from .models import Brief, Delivery, Slot
 from .review_views import json_object
 from .views import authenticated
@@ -35,6 +36,26 @@ def publish(request, pk):
 
 
 def _owner_slot(slot):
+    if not displayable(slot.evidence):
+        return (
+            {
+                "id": slot.pk,
+                "channel_id": slot.channel_id,
+                "name": "Evidence unavailable",
+                "handle": "",
+                "unavailable": True,
+                "rank": slot.rank,
+                "bucket": slot.bucket,
+            }
+            if slot.recognition
+            else {
+                "id": slot.pk,
+                "channel_id": slot.channel_id,
+                "name": "Evidence unavailable",
+                "handle": "",
+                "unavailable": True,
+            }
+        )
     identity = {
         "id": slot.pk,
         "channel_id": slot.channel_id,
@@ -43,7 +64,8 @@ def _owner_slot(slot):
     }
     if slot.recognition is None:
         return {**identity, "prompt": "Before today, had you heard of this creator?"}
-    return {**slot.evidence, **identity, "recognition": slot.recognition}
+    evidence = {k: v for k, v in slot.evidence.items() if k != "source_refs"}
+    return {**evidence, **identity, "recognition": slot.recognition}
 
 
 def _owner_list(delivery):

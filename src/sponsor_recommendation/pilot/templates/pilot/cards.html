@@ -21,7 +21,9 @@
     <article aria-labelledby="creator-{{ slot.id }}"{% if slot.recognition %} data-view-url="{% url 'slot-view' pk=slot.id %}" data-token="{{ csrf_token }}"{% endif %}>
       <h2 id="creator-{{ slot.id }}">{{ slot.name }}</h2>
       <p class="handle">{{ slot.handle }}</p>
-      {% if slot.prompt %}
+      {% if slot.unavailable %}
+        <p>This source is no longer available.</p>
+      {% elif slot.prompt %}
         <form method="post" action="{% url 'slot-recognition' pk=slot.id %}">
           {% csrf_token %}
           <fieldset><legend>{{ slot.prompt }}</legend>

@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator, validate_email
 from django.utils import timezone
 
+from .evidence import displayable
 from .models import CardReview, ScoringProfile
 from .qualification import assess
 from .ranking import rank_candidates
@@ -175,7 +176,10 @@ def reviewed_ranking(brief, version):
     pairs = [
         (c, r)
         for c, r in latest_reviews(brief)
-        if r and r.profile_id == version and r.status == "complete"
+        if r
+        and r.profile_id == version
+        and r.status == "complete"
+        and displayable(c.assessment.result)
     ]
     by_channel = {c.channel_id: r for c, r in pairs}
     rows = rank_candidates(

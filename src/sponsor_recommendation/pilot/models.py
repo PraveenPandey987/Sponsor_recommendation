@@ -184,3 +184,40 @@ class DiscoveryRun(models.Model):
                 fields=["brief", "revision"], name="discovery_per_brief_revision"
             )
         ]
+
+
+class SourceObservation(models.Model):
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE, related_name="observations")
+    source = models.CharField(max_length=64)
+    external_id = models.CharField(max_length=255)
+    locator = models.TextField()
+    language = models.CharField(max_length=64, blank=True)
+    observed_at = models.DateTimeField()
+    revision = models.CharField(max_length=64)
+    outcome = models.CharField(max_length=32)
+    uses = models.JSONField()
+    expires_at = models.DateTimeField(db_index=True)
+    removed_at = models.DateTimeField(null=True)
+    payload = models.JSONField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["brief", "source", "external_id", "revision"], name="unique_source_revision"
+            )
+        ]
+
+    def permits(self, use):
+        from django.utils import timezone
+
+        from .evidence import allowed
+
+        return (
+            self.removed_at is None
+            and self.expires_at > timezone.now()
+            and use in self.uses
+            and allowed(self.source, use)
+        )
+
+    def read(self, use="display"):
+        return self.payload if self.permits(use) else None

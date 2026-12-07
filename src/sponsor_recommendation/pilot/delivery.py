@@ -46,6 +46,7 @@ def _evidence(brief, row, review):
     }
     return {
         **reviewed_fit_fields(row),
+        "source_refs": result.get("source_refs", []),
         "name": packet["name"],
         "handle": packet["handle"],
         "sponsorship": sponsorship,

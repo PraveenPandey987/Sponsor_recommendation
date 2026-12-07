@@ -8,6 +8,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from .evidence import project
 from .intake import BriefFields, approval_errors
 from .models import Brief, CardReview, Delivery
 
@@ -148,7 +149,7 @@ def candidates(request, pk):
             }
             for hit in sorted(candidate.hits.all(), key=lambda item: item.pk)
         ]
-        assessment = candidate.assessment.result if candidate.assessment_id else None
+        assessment = project(candidate.assessment.result) if candidate.assessment_id else None
         if assessment and "intent" in assessment:
             assessment = {
                 **assessment,

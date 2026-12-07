@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
+from .evidence import displayable
 from .models import Candidate, Qualification
 from .review import correct, decide, sources
 from .views import authenticated
@@ -30,6 +31,8 @@ def _assessment(user, pk):
 @require_GET
 def draft(request, pk):
     assessment = _assessment(request.user, pk)
+    if not displayable(assessment.result):
+        return JsonResponse({"unavailable": True}, status=410)
     if assessment.candidate.assessment_id != pk:
         return JsonResponse({"error": "Stale assessment."}, status=409)
     payload = {
@@ -51,6 +54,8 @@ def draft(request, pk):
 @transaction.atomic
 def decision(request, pk):
     assessment = _assessment(request.user, pk)
+    if not displayable(assessment.result):
+        return JsonResponse({"unavailable": True}, status=410)
     candidate = Candidate.objects.select_for_update().get(pk=assessment.candidate_id)
     if candidate.assessment_id != pk:
         return JsonResponse({"error": "Stale assessment."}, status=409)
