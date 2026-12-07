@@ -6,7 +6,6 @@ from .pilot import portal
 from .views import health
 
 urlpatterns = [
-    path("portal/briefs/<int:pk>/", portal.confirmed),
     path("", RedirectView.as_view(url="/portal/")),
     path("portal/", portal.home, name="home"),
     path("portal/new/", portal.edit, name="new-brief"),

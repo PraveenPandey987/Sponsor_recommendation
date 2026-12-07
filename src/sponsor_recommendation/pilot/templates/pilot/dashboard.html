@@ -1,0 +1,52 @@
+{% extends "pilot/base.html" %}
+{% block title %}{{ brief.brand }}{% endblock %}
+{% block content %}
+<a href="{% url 'home' %}">Your campaigns</a>
+<h1>{{ brief.brand }}</h1>
+<p>{{ brief.details.product|default:brief.niche }}</p>
+<section class="panel" aria-label="Discovery progress">
+  <p class="pill" role="status" id="progress">{{ progress.label }}</p>
+  {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+  {% if progress.delivery %}
+    <h2>{{ progress.count }} creator{{ progress.count|pluralize }} in your shortlist</h2>
+    <a class="button" href="{% url 'delivery-cards' progress.delivery %}">View shortlist</a>
+  {% elif progress.message %}
+    <p>{{ progress.message }}</p>
+    {% if progress.retry %}
+      <form method="post">{% csrf_token %}<button name="action" value="retry">Retry discovery</button></form>
+    {% endif %}
+  {% elif progress.retry_at %}
+    <p>Discovery will resume after {{ progress.retry_at|date:"j M Y, H:i T" }}.</p>
+  {% elif not run %}
+    {% if brief.approved %}
+      <form method="post">{% csrf_token %}<button name="action" value="start">Find creators</button></form>
+    {% else %}
+      <a class="button" href="{% url 'edit-brief' brief.pk %}">Resume draft</a>
+    {% endif %}
+  {% endif %}
+</section>
+{% if brief.approved %}
+<details class="panel"><summary>Confirmed brief</summary>
+<p>{{ brief.details.buyer }} · {{ brief.details.problem }} · {{ brief.details.activity }}</p>
+<p>{{ brief.details.placement_format }} · {{ brief.details.languages|join:", " }}</p>
+</details>
+{% endif %}
+{% if progress.poll %}
+<script>
+  async function refreshProgress() {
+    try {
+      if (!document.hidden) {
+        const response = await fetch(window.location.href, {headers: {Accept: "application/json"}, cache: "no-store"});
+        if (response.redirected || (response.ok && (await response.json()).label !== document.querySelector("#progress").textContent.trim())) {
+          window.location.reload();
+          return;
+        }
+      }
+    } finally {
+      window.setTimeout(refreshProgress, 5000);
+    }
+  }
+  window.setTimeout(refreshProgress, 5000);
+</script>
+{% endif %}
+{% endblock %}

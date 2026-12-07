@@ -70,7 +70,12 @@ def detail(request, pk):
             changes = json.loads(request.body)
         except (ValueError, UnicodeDecodeError):
             changes = None
-        if not isinstance(changes, dict) or changes.keys() & {"brand", "cohort", "niche"}:
+        if not isinstance(changes, dict) or changes.keys() & {
+            "brand",
+            "cohort",
+            "niche",
+            "_owner_portal",
+        }:
             return JsonResponse({"error": "Supply brief details only"}, status=400)
         brief.details.update(changes)
         brief.revision += 1
@@ -115,7 +120,9 @@ def roster(request):
 def candidates(request, pk):
     brief = get_object_or_404(Brief, pk=pk, owner=request.user)
     if (
-        Delivery.objects.filter(brief=brief).exists()
+        brief.details.get("_owner_portal")
+        or brief.runs.exists()
+        or Delivery.objects.filter(brief=brief).exists()
         or CardReview.objects.filter(assessment__candidate__brief=brief).exists()
     ):
         return JsonResponse(

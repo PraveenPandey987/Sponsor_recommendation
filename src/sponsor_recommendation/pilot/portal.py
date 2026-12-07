@@ -117,15 +117,6 @@ def home(request):
     )
 
 
-@login_required
-def confirmed(request, pk):
-    return render(
-        request,
-        "pilot/confirmed.html",
-        {"brief": get_object_or_404(Brief, pk=pk, owner=request.user, approved=True)},
-    )
-
-
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -157,7 +148,7 @@ def edit(request, pk=None):
                 record = brief or Brief(owner=request.user, details={})
                 for key in BriefFields.base_fields:
                     setattr(record, key, data.pop(key))
-                record.details = {**record.details, **data}
+                record.details = {**record.details, **data, "_owner_portal": True}
                 record.approved = approve
                 if brief:
                     record.revision += 1
