@@ -5,6 +5,23 @@ from pathlib import Path
 
 from django.core.management.utils import get_random_secret_key
 
+
+def load_environment(path):
+    """Read literal KEY=value lines. Explicit process configuration takes priority."""
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            name, separator, value = line.partition("=")
+            name = name.strip()
+            value = value.strip()
+            if not separator or not name.isidentifier() or not value:
+                continue
+            if len(value) > 1 and value[0] in ("'", '"') and value[-1] == value[0]:
+                value = value[1:-1]
+            os.environ.setdefault(name, value)
+
+
+load_environment(Path(__file__).resolve().parents[2] / ".env")
+
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or get_random_secret_key()
 DEBUG = False
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
