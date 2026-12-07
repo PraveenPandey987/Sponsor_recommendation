@@ -2,7 +2,7 @@
 <a href="{% url 'review-queue' %}">Review queue</a><h1>{{ proposal.name|default:candidate.channel_id }}</h1><p>{{ candidate.brief.brand }} · Assessment {{ assessment.pk }}</p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if result.unavailable %}<p>Source evidence unavailable.</p>{% else %}
-<p>{{ candidate.brief.product }} · {{ candidate.brief.boundary }}</p>
+<p>{{ candidate.brief.details.product }} · {{ candidate.brief.details.boundary }}</p>
 {% for video in proposal.inventory.uploads %}<details><summary>{{ video.video_id }} · {{ video.published_on }} · {{ video.format }}</summary>
 <a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}">Review video</a>
 {% for claim in video.placements %}<p>Placement {{ forloop.counter0 }} · {{ claim.advertiser }} · {{ claim.product }} · {{ claim.scope }} · {{ claim.disclosure }}</p>{% endfor %}

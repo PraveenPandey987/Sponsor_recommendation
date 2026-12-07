@@ -112,6 +112,11 @@ def home(request):
         "pilot/home.html",
         {
             "briefs": request.user.brief_set.order_by("-pk"),
+            "lead_briefs": Brief.objects.filter(approved=True)
+            .select_related("delivery")
+            .order_by("-pk")
+            if request.user.is_staff
+            else (),
             "reviewer": request.user.assigned_briefs.exists(),
         },
     )

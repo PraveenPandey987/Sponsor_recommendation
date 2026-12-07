@@ -1,10 +1,13 @@
 """Allocate the reviewed supply and publish an immutable shortlist in one transaction."""
 
+import json
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, timedelta
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 from .db_retry import retry_locked
 from .diagnostics import evidence_snapshot
@@ -84,8 +87,36 @@ def _shortfall_reason(pairs, chosen, version, only_untapped):
     )
 
 
+class StalePreview(ValueError):
+    """The selected cards or their review revisions changed after preview."""
+
+
+@dataclass
+class Allocation:
+    rows: list
+    reason: str
+    reviews: list
+    token: str
+
+
+def preview_delivery(brief, version):
+    pairs = latest_reviews(brief)
+    eligible = reviewed_ranking(brief, version, reviews=pairs)
+    only_untapped = brief.cohort == "zero_to_one" and not brief.details.get("rivals")
+    rows = allocate(eligible, only_untapped=only_untapped)
+    summary = _shortfall_reason(pairs, rows, version, only_untapped)
+    revisions = sorted(
+        (c.pk, c.assessment_id, r.pk if r else None, r.status if r else None) for c, r in pairs
+    )
+    snapshot = json.dumps(
+        [brief.pk, brief.revision, version, revisions, rows, summary], sort_keys=True
+    )
+    token = salted_hmac("shortlist-publication", snapshot, algorithm="sha256").hexdigest()
+    return Allocation(rows, summary, pairs, token)
+
+
 @transaction.atomic
-def _publish(brief_id, version, reason):
+def _publish(brief_id, version, reason, preview_token):
     brief = Brief.objects.select_for_update().get(pk=brief_id)
     existing = Delivery.objects.filter(brief=brief).first()
     if existing:
@@ -94,11 +125,11 @@ def _publish(brief_id, version, reason):
         raise ValueError("Approve the brief before publication.")
     # Corrections and review decisions lock these same candidate rows.
     list(brief.candidates.order_by("pk").select_for_update().values_list("pk", flat=True))
-    eligible = reviewed_ranking(brief, version)
-    only_untapped = brief.cohort == "zero_to_one" and not brief.details.get("rivals")
-    chosen = allocate(eligible, only_untapped=only_untapped)
-    pairs = latest_reviews(brief)
-    summary = _shortfall_reason(pairs, chosen, version, only_untapped)
+    preview = preview_delivery(brief, version)
+    if preview_token is not None and not constant_time_compare(preview_token, preview.token):
+        raise StalePreview
+    chosen = preview.rows
+    summary = preview.reason
     if reason and summary:
         summary += ". " + reason
     delivery = Delivery.objects.create(
@@ -107,7 +138,7 @@ def _publish(brief_id, version, reason):
         delivered_at=timezone.now() if chosen else None,
         reason=summary,
         unfilled=10 - len(chosen),
-        diagnostics=evidence_snapshot(brief, pairs),
+        diagnostics=evidence_snapshot(brief, preview.reviews),
     )
     reviews = CardReview.objects.select_related("assessment__candidate").in_bulk(
         [r["review_id"] for r in chosen]
@@ -134,8 +165,8 @@ def _publish(brief_id, version, reason):
 
 
 @retry_locked
-def publish_delivery(brief_id, version, reason=""):
-    return _publish(brief_id, version, reason)
+def publish_delivery(brief_id, version, reason="", *, preview_token=None):
+    return _publish(brief_id, version, reason, preview_token)
 
 
 def operations_snapshot(delivery):

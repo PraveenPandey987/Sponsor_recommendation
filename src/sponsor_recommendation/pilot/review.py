@@ -179,11 +179,13 @@ def latest_reviews(brief):
     return [(c, reviews.get(c.assessment_id)) for c in candidates]
 
 
-def reviewed_ranking(brief, version):
+def reviewed_ranking(brief, version, *, reviews=None):
     profile = ScoringProfile.for_ranking(version)
+    if reviews is None:
+        reviews = latest_reviews(brief)
     pairs = [
         (c, r)
-        for c, r in latest_reviews(brief)
+        for c, r in reviews
         if r
         and r.profile_id == version
         and r.status == "complete"
