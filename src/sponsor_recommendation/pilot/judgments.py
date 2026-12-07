@@ -30,7 +30,31 @@ SPONSOR = record_schema(
     landing_url=OPTIONAL_TEXT,
 )
 
+FIT = record_schema(
+    evidence_id=TEXT,
+    quote=TEXT,
+    relevant=FLAG,
+    label={"type": "string", "enum": ["weak", "moderate", "strong"]},
+    sentence=TEXT,
+)
+INTENT = record_schema(evidence_id=TEXT, quote=TEXT, buying_intent=FLAG)
+
 TASKS = {
+    "fit": (
+        "Judge whether this video addresses the buyer's problem in the use context, including "
+        "problem-led content without a product mention. Cite its title, description or spoken text. "
+        "Give a strong, moderate or weak fit judgment and one grounded explanatory sentence for "
+        "a relevant video. For an unrelated video use relevant=false and a blank sentence. "
+        "Do not claim an audience location or private demographic data.",
+        FIT,
+    ),
+    "intent": (
+        "Return one label per comment ID. Identify real buying, price, suitability or availability "
+        "questions tied to the brief's product or buyer problem, including Hindi, Hinglish and regional "
+        "languages. Exclude unrelated shopping (e.g. a ring on a cleanser video), praise, requests "
+        "about other objects and negated interest. Cite the exact comment in its original language.",
+        record_schema(labels={"type": "array", "items": INTENT}),
+    ),
     "sponsorship": (
         "Extract each explicitly paid sponsor read or description disclosure once. Exclude ordinary "
         "reviews, self promotion and unexplained affiliate links. Return an empty claims array if none. "
@@ -39,7 +63,7 @@ TASKS = {
         "Use unresolved for ambiguous products. Return null for absent promo codes and landing URLs. "
         "If a possible paid claim is unsupported or disputed, set uncertain to true.",
         record_schema(claims={"type": "array", "items": SPONSOR}, uncertain=FLAG),
-    )
+    ),
 }
 
 
@@ -111,3 +135,51 @@ def sponsor_claims(document, evidence):
             }
         )
     return claims
+
+
+def fit_judgment(document, evidence):
+    source = citation(document, {item["id"]: item for item in evidence})
+    if (
+        set(document) != set(FIT["properties"])
+        or type(document["relevant"]) is not bool
+        or document["label"] not in ("weak", "moderate", "strong")
+        or not isinstance(document["sentence"], str)
+    ):
+        raise UnsupportedJudgment("invalid_fit")
+    sentence = document["sentence"].strip()
+    if document["relevant"]:
+        if not sentence:
+            raise UnsupportedJudgment("missing_fit_sentence")
+        # Reject unrelated same-script summaries before showing the proposal to a reviewer.
+        quote = document["quote"]
+        if quote.isascii() and sentence.isascii():
+            words = set(re.findall(r"\w{4,}", quote.casefold())) - {
+                "this",
+                "that",
+                "with",
+                "from",
+                "video",
+                "about",
+            }
+            if words and not words.intersection(re.findall(r"\w+", sentence.casefold())):
+                raise UnsupportedJudgment("unsupported_fit_sentence")
+    return {**document, "sentence": sentence, "language": source.get("language", "unknown")}
+
+
+def intent_labels(document, evidence):
+    sources = {item["id"]: item for item in evidence}
+    if not isinstance(document.get("labels"), list) or len(sources) != len(evidence):
+        raise UnsupportedJudgment("invalid_comment_batch")
+    labels = {}
+    for row in document["labels"]:
+        source = citation(row, sources)
+        if (
+            set(row) != set(INTENT["properties"])
+            or type(row["buying_intent"]) is not bool
+            or source["id"] in labels
+        ):
+            raise UnsupportedJudgment("invalid_comment_label")
+        labels[source["id"]] = row
+    if labels.keys() != sources.keys():
+        raise UnsupportedJudgment("incomplete_comment_batch")
+    return labels

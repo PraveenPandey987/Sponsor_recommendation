@@ -5,10 +5,10 @@ import json
 
 from .evidence import SourceError, allowed, observe
 from .gemini import PROMPT_VERSION, SCHEMA_VERSION
-from .judgments import sponsor_claims
+from .judgments import fit_judgment, intent_labels, sponsor_claims
 from .models import SourceObservation
 
-VALIDATORS = {"sponsorship": sponsor_claims}
+VALIDATORS = {"sponsorship": sponsor_claims, "fit": fit_judgment, "intent": intent_labels}
 TARGETING = (
     "product",
     "category",
