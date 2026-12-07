@@ -207,7 +207,7 @@ def test_quota_waits_until_reset_and_permission_failure_is_terminal(
     assert owner_client.post(f"/api/runs/{rid}/retry/").status_code == 409
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_missing_credentials_are_a_safe_failure(owner_client, campaign, monkeypatch):
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
     owner_client.post(api(campaign))
