@@ -2,10 +2,12 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from .pilot import portal
+from .pilot import portal, reviewer_portal
 from .views import health
 
 urlpatterns = [
+    path("portal/reviews/", reviewer_portal.queue, name="review-queue"),
+    path("portal/reviews/<int:pk>/", reviewer_portal.card, name="review-card"),
     path("", RedirectView.as_view(url="/portal/")),
     path("portal/", portal.home, name="home"),
     path("portal/new/", portal.edit, name="new-brief"),

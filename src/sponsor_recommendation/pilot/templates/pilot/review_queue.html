@@ -1,0 +1,4 @@
+{% extends "pilot/base.html" %}{% block title %}Evidence review{% endblock %}{% block content %}
+<div class="row"><h1>Evidence review</h1>{% if completed %}<a href="?">Pending reviews</a>{% else %}<a href="?list=completed">Completed reviews</a>{% endif %}</div>
+{% for c,status in rows %}<section class="panel row"><div><small>{{ c.brief.brand }}</small><h2>{{ c.assessment.result.proposal.name|default:c.channel_id }}</h2><span class="pill">{{ status }}</span></div>
+<a class="button secondary" data-review href="{% url 'review-card' c.assessment_id %}">Review evidence</a></section>{% empty %}<p class="panel">No cards in this queue.</p>{% endfor %}{% endblock %}
