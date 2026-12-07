@@ -1,39 +1,27 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Your creator shortlist</title>
-  <style>
-    :root {color-scheme: light; font-family: "Source Sans 3", system-ui, sans-serif; color: #192d34; background: #f6f8f7}
-    body {max-width: 58rem; margin: auto; padding: 2rem 1rem 4rem}
-    article {background: white; border: 1px solid #cbd7d4; border-radius: .55rem; margin: 1rem 0; padding: 1.25rem; overflow-wrap: anywhere}
-    h1,h2,h3,p {margin: 0 0 .65rem} h2 {font-size: 1.35rem} h3 {font-size: 1.05rem; margin-top: 1.25rem}
-    .handle {color: #435a60} fieldset {padding: 0; border: 0; margin: 1rem 0 0}
-    legend {padding: 0; margin-bottom: .65rem} button {font: inherit; padding: .45rem 1.1rem; margin-right: .4rem; background: white; color: #174941; border: 1px solid #528177; border-radius: .3rem; cursor:pointer}
-    button:hover,button:focus-visible {background:#e7f4f0} a {color:#125a50} li {margin-bottom:.35rem}
-  </style>
-</head>
-<body>
-<main>
+{% extends "pilot/base.html" %}
+{% block title %}Your creator shortlist{% endblock %}
+{% block content %}
   <h1>Your creator shortlist</h1>
+  <div class="grid">
   {% for slot in slots %}
     <article aria-labelledby="creator-{{ slot.id }}"{% if slot.recognition %} data-view-url="{% url 'slot-view' pk=slot.id %}" data-token="{{ csrf_token }}"{% endif %}>
-      <h2 id="creator-{{ slot.id }}">{{ slot.name }}</h2>
-      <p class="handle">{{ slot.handle }}</p>
+      <h2 id="creator-{{ slot.id }}" tabindex="-1">{{ slot.name }}</h2>
+      <p class="muted">{{ slot.handle }}</p>
       {% if slot.unavailable %}
         <p>This source is no longer available.</p>
       {% elif slot.prompt %}
         <form method="post" action="{% url 'slot-recognition' pk=slot.id %}">
           {% csrf_token %}
           <fieldset><legend>{{ slot.prompt }}</legend>
-            <button name="response" value="Yes">Yes</button>
-            <button name="response" value="No">No</button>
-            <button name="response" value="Unsure">Unsure</button>
+            <div class="actions">
+              <button class="secondary" name="response" value="Yes">Yes</button>
+              <button class="secondary" name="response" value="No">No</button>
+              <button class="secondary" name="response" value="Unsure">Unsure</button>
+            </div>
           </fieldset>
         </form>
       {% else %}
-        <p>{% if slot.bucket == 1 %}Proven Sponsored Creators{% else %}Untapped in Your Category{% endif %} · Rank {{ slot.rank }}</p>
+        <p class="pill">{% if slot.bucket == 1 %}Proven Sponsored Creators{% else %}Untapped in Your Category{% endif %} · Rank {{ slot.rank }}</p>
         <p>{{ slot.fit_sentence }}</p>
         <p><a href="{{ slot.fit_example.url }}">Watch fit example</a> · {{ slot.fit_example.published_on }} · Video language {{ slot.fit_example.language }}</p>
         <p>Audience geography {{ slot.audience_geography }}</p>
@@ -45,7 +33,15 @@
         <p>{{ slot.sponsorship.start }} through {{ slot.sponsorship.end }} · {{ slot.sponsorship.assessable }} of {{ slot.sponsorship.sampled }} sampled videos assessable</p>
         {% if slot.sponsorship.statement %}<p>{{ slot.sponsorship.statement }}</p>{% endif %}
         {% if slot.sponsorship.placements %}<ul>{% for placement in slot.sponsorship.placements %}
-          <li><a href="{{ placement.url }}">{{ placement.advertiser }} · {{ placement.published_on }}</a> · {{ placement.scope }} · {{ placement.disclosure }}</li>
+          <li>
+            {% if slot.bucket == 2 and placement.scope == "adjacent" %}
+              <span class="pill">Sponsor-friendly · {{ placement.advertiser }} · {{ placement.published_on }}</span>
+            {% else %}
+              {{ placement.advertiser }} · {{ placement.published_on }} · {{ placement.scope }}
+            {% endif %}
+            <p><a href="{{ placement.url }}">{% if placement.timestamp != None %}Watch at {{ placement.timestamp }}s{% else %}Video description{% endif %}</a>
+              · <span dir="auto">{{ placement.disclosure }}</span></p>
+          </li>
         {% endfor %}</ul>{% endif %}
         <h3>Observed buying intent</h3>
         {% with intent=slot.observed_buying_intent %}
@@ -54,16 +50,18 @@
           {% endif %}
           {% if intent.comment_links %}<ul>{% for link in intent.comment_links %}<li><a href="{{ link }}">Original comment {{ forloop.counter }}</a></li>{% endfor %}</ul>{% endif %}
         {% endwith %}
-        <h3>Ask this creator for a quote</h3>
-        <p>{% if slot.contact.type == 'business_email' %}<a href="mailto:{{ slot.contact.value }}">{{ slot.contact.value }}</a>
-          {% elif slot.contact.type == 'management_form' %}<a href="{{ slot.contact.value }}">Management inquiry form</a>
-          {% else %}<a href="{{ slot.contact.value }}">Business DM</a>{% endif %}
+        <h3>Business contact</h3>
+        <p>{% if slot.contact.type == 'business_email' %}<span>{{ slot.contact.value }}</span>
+          {% elif slot.contact.type == 'management_form' %}Management inquiry form
+          {% else %}Business DM{% endif %}
           · <a href="{{ slot.contact.source }}">Public source</a> · Verified {{ slot.contact.verified_on }}</p>
+        <a class="button" href="{% if slot.contact.type == 'business_email' %}mailto:{% endif %}{{ slot.contact.value }}">Ask for a quote</a>
+        <p class="muted">Record outreach after you send your pricing request.</p>
         <p>Your recognition response · {{ slot.recognition }}</p>
       {% endif %}
     </article>
   {% endfor %}
-</main>
+  </div>
 <script>
   // Count an open of reviewed evidence once per visible card in this page instance.
   const observer = new IntersectionObserver(entries => {
@@ -82,5 +80,4 @@
   });
   document.querySelectorAll("[data-view-url]").forEach(card => observer.observe(card));
 </script>
-</body>
-</html>
+{% endblock %}

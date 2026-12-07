@@ -1,5 +1,6 @@
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
@@ -68,11 +69,12 @@ def _owner_slot(slot):
     return {**evidence, **identity, "recognition": slot.recognition}
 
 
-def _owner_list(delivery):
+def _owner_list(delivery, *, interleave=False):
+    order = ("rank", "bucket", "pk") if interleave else ("pk",)
     return {
         "id": delivery.pk,
         "delivered_at": delivery.delivered_at,
-        "slots": [_owner_slot(slot) for slot in delivery.slots.order_by("pk")],
+        "slots": [_owner_slot(slot) for slot in delivery.slots.order_by(*order)],
     }
 
 
@@ -83,7 +85,7 @@ def slots(request, pk, html=False):
     delivery = get_object_or_404(
         Delivery, pk=pk, brief__owner=request.user, delivered_at__isnull=False
     )
-    data = _owner_list(delivery)
+    data = _owner_list(delivery, interleave=html)
     if html:
         return render(request, "pilot/cards.html", data)
     return JsonResponse(data)
@@ -117,5 +119,7 @@ def recognize(request, pk):
     if slot.recognition != answer:
         return JsonResponse({"error": "First recognition is already recorded."}, status=409)
     if request.method == "POST" and request.content_type != "application/json":
-        return redirect("delivery-cards", pk=slot.delivery_id)
+        return redirect(
+            reverse("delivery-cards", args=[slot.delivery_id], fragment=f"creator-{slot.pk}")
+        )
     return JsonResponse(_owner_slot(slot))
