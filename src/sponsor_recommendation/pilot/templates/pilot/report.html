@@ -4,6 +4,7 @@
 {% block content %}
 <div class="row">
   <h1>Pilot report</h1>
+  <a href="{% url 'operations' %}">Worker and source metrics</a>
   <p class="pill">{% if report.provisional %}Provisional{% else %}Final{% endif %} · {{ report.as_of|timezone:"Asia/Kolkata"|date:"j M Y, H:i" }} IST</p>
 </div>
 <div class="grid">

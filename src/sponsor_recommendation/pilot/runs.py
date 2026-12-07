@@ -3,18 +3,19 @@
 import json
 import os
 from datetime import datetime, timedelta
-from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .db_retry import retry_locked
 from .discovery import buyer_queries, competitor_queries, retain_hit
-from .evidence import SourceError, allowed
+from .evidence import SourceError, allowed, retry_after
+from .metering import MeterFailure, meter_run
 from .models import DiscoveryRun
 from .sources import YouTubeSource
 
@@ -51,6 +52,7 @@ def start_run(brief):
         brief=brief,
         revision=brief.revision,
         defaults={
+            "created_at": timezone.now(),
             "cutoff": timezone.localdate(timezone=ZoneInfo("Asia/Kolkata")),
             "algorithm_version": ALGORITHM_VERSION,
         },
@@ -81,6 +83,7 @@ def claim():
         token = uuid4()
         if DiscoveryRun.objects.filter(ready, pk=pk).update(
             status="running",
+            first_claimed_at=Coalesce("first_claimed_at", now),
             lease_token=token,
             lease_until=now + timedelta(minutes=30),
             updated_at=now,
@@ -166,6 +169,7 @@ def _failed(run, error):
     if error.kind == "transient" and job.attempts <= 3:
         job.retry_at = now + timedelta(seconds=5 * 2 ** (job.attempts - 1))
     if job.retry_at and job.retry_at > now:
+        job.deferrals += 1
         job.status = "deferred"
     else:
         job.status = "failed"
@@ -184,18 +188,9 @@ def _http_failure(error):
             pass
     if error.code == 429 or reason in ("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"):
         now = timezone.now()
-        header = error.headers.get("Retry-After") if error.headers else None
-        if header:
-            try:
-                retry = (
-                    now + timedelta(seconds=int(header))
-                    if header.isdecimal()
-                    else parsedate_to_datetime(header)
-                )
-                if timezone.is_aware(retry) and retry > now:
-                    return RunFailure("quota_deferred", True, retry)
-            except (ValueError, TypeError, OverflowError):
-                pass
+        retry = retry_after(error.headers)
+        if retry:
+            return RunFailure("quota_deferred", True, retry)
         pacific = ZoneInfo("America/Los_Angeles")
         tomorrow = now.astimezone(pacific).date() + timedelta(days=1)
         return RunFailure(
@@ -208,6 +203,12 @@ def work_one(source=None):
     run = claim()
     if not run:
         return False
+    with meter_run(run):
+        _work(run, source)
+    return True
+
+
+def _work(run, source):
     try:
         if run.revision != run.brief.revision or run.algorithm_version != ALGORITHM_VERSION:
             raise RunFailure("revision_changed")
@@ -223,10 +224,11 @@ def work_one(source=None):
             _collect(run)
     except RunFailure as error:
         _failed(run, error)
+    except MeterFailure as error:
+        _failed(run, RunFailure(str(error), retryable=True))
     except HTTPError as error:
         _failed(run, _http_failure(error))
     except OSError:
         _failed(run, RunFailure("transient", retryable=True))
     except (KeyError, TypeError, IndexError, ValueError):
         _failed(run, RunFailure("invalid_response", retryable=True))
-    return True

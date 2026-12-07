@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 from django.utils.crypto import salted_hmac
 
 from .evidence import SourceError, allowed, fetch_json, observe
+from .metering import cache_hit
 from .outreach import IST
 from .qualification import six_months_before
 from .review import watch
@@ -167,6 +168,7 @@ class YouTubeEvidence:
         if cached:
             if not cached.permits("derive") or not allowed("youtube", "retrieve"):
                 raise SourceError("youtube", "commentThreads", "unavailable")
+            cache_hit("youtube")
             return cached
         params = {
             "part": "snippet",

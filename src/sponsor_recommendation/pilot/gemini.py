@@ -5,7 +5,9 @@ import re
 import urllib.request
 from urllib.error import HTTPError
 
+from .evidence import retry_after
 from .judgments import TASKS, UnsupportedJudgment
+from .metering import record_response, reserve_read
 
 PROMPT_VERSION = "pilot-1"
 SCHEMA_VERSION = "pilot-1"
@@ -14,6 +16,10 @@ DEFAULT_MODEL = "gemini-3.6-flash"
 
 class ExtractionError(Exception):
     """Sanitized error safe to record as a worker failure."""
+
+    def __init__(self, outcome, retry_at=None):
+        super().__init__(outcome)
+        self.retry_at = retry_at
 
 
 class GeminiFlash:
@@ -57,8 +63,10 @@ class GeminiFlash:
         )
         raw = {}
         try:
+            reserve_read("gemini")
             with urllib.request.urlopen(request, timeout=45) as response:
                 raw = json.load(response)
+            record_response("gemini", raw)
             if strict_version and not raw.get("modelVersion"):
                 raise ExtractionError("Gemini response has no modelVersion")
             candidate = raw["candidates"][0]
@@ -72,7 +80,7 @@ class GeminiFlash:
                 raise UnsupportedJudgment("invalid_generation")
         except HTTPError as exc:
             if exc.code == 429:
-                raise ExtractionError("quota_deferred") from None
+                raise ExtractionError("quota_deferred", retry_after(exc.headers)) from None
             if exc.code in (401, 403):
                 raise ExtractionError("permission_denied") from None
             raise ExtractionError("transient" if exc.code >= 500 else "configuration") from None

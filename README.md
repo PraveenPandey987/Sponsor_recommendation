@@ -52,6 +52,8 @@ The full test suite requires Google Chrome accessible to Playwright. Run `python
 
 ## Pilot enrollment and discovery API
 
+For pilot preparation, see [human calibration and Gemini replay](docs/pilot-readiness.md), [worker budgets, scheduled reconciliation and restore checks](docs/operations.md), and [the optional taxonomy and retrieval experiment](docs/retrieval.md).
+
 Run `python manage.py migrate`, create a local staff account with `python manage.py createsuperuser`, and start the server. Sign in at `/accounts/login/`. SQLite is the local default. To use PostgreSQL, install `.[postgres]` and set the standard libpq environment variables, including `PGDATABASE`. Set a stable `DJANGO_SECRET_KEY` when running multiple web processes.
 
 1. As the owner, GET `/api/briefs/` for a CSRF cookie, then POST a JSON brief to the same endpoint. Include the session cookie and the `X-CSRFToken` header on writes. Required enrollment fields are `brand`, `cohort` (established or zero_to_one) and `niche`. The staff-only `/api/roster/` reports all enrollments against the pilot targets.

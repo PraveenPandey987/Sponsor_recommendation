@@ -1,0 +1,7 @@
+[Unit]
+Description=Reconcile creator pilot follow-up and expire source evidence
+[Service]
+Type=oneshot
+User=sponsor-pilot
+WorkingDirectory=/opt/sponsor-pilot
+ExecStart=/opt/sponsor-pilot/.venv/bin/python manage.py pilot_maintenance

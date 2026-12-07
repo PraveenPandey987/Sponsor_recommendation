@@ -1,0 +1,8 @@
+[Unit]
+Description=Reconcile pilot operations every five minutes, including midnight India time
+[Timer]
+OnCalendar=*-*-* *:00/5:00 Asia/Kolkata
+Persistent=true
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

@@ -6,6 +6,7 @@ import json
 from .evidence import SourceError, allowed, observe
 from .gemini import PROMPT_VERSION, SCHEMA_VERSION
 from .judgments import fit_judgment, intent_labels, sponsor_claims
+from .metering import cache_hit
 from .models import SourceObservation
 
 VALIDATORS = {"sponsorship": sponsor_claims, "fit": fit_judgment, "intent": intent_labels}
@@ -57,6 +58,7 @@ def extract(model, brief, task, video_id, evidence):
         .first()
     )
     if cached and cached.permits("derive"):
+        cache_hit("gemini")
         return {**cached.payload, "observation_id": cached.pk}
     generated = model.generate(task, video_id, targeting, citation_inputs)
     parsed = VALIDATORS[task](generated.pop("judgment"), evidence)

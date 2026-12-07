@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 
 class Brief(models.Model):
@@ -101,6 +102,7 @@ class CardReview(models.Model):
 
 
 class Delivery(models.Model):
+    followup_closed_at = models.DateTimeField(null=True)
     diagnostics = models.JSONField(null=True)
     finalized_at = models.DateTimeField(auto_now_add=True, null=True)
     brief = models.OneToOneField(Brief, on_delete=models.PROTECT)
@@ -160,6 +162,9 @@ class CardView(models.Model):
 class DiscoveryRun(models.Model):
     """One leased, resumable worker job per approved brief revision."""
 
+    created_at = models.DateTimeField(default=timezone.now)
+    first_claimed_at = models.DateTimeField(null=True)
+    deferrals = models.PositiveIntegerField(default=0)
     brief = models.ForeignKey(Brief, on_delete=models.PROTECT, related_name="runs")
     revision = models.PositiveIntegerField()
     cutoff = models.DateField()
@@ -183,6 +188,27 @@ class DiscoveryRun(models.Model):
             models.UniqueConstraint(
                 fields=["brief", "revision"], name="discovery_per_brief_revision"
             )
+        ]
+
+
+class SourceUsage(models.Model):
+    brief = models.ForeignKey(Brief, on_delete=models.CASCADE)
+    run = models.ForeignKey(DiscoveryRun, null=True, related_name="usage", on_delete=models.CASCADE)
+    source = models.CharField(max_length=64)
+    reads = models.PositiveBigIntegerField(default=0)
+    records = models.PositiveBigIntegerField(default=0)
+    cache_hits = models.PositiveBigIntegerField(default=0)
+    tokens = models.PositiveBigIntegerField(default=0)
+    metered_responses = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["run", "source"], name="source_usage_per_run"),
+            models.UniqueConstraint(
+                fields=["brief", "source"],
+                condition=models.Q(run__isnull=True),
+                name="manual_usage_per_brief",
+            ),
         ]
 
 

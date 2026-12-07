@@ -50,3 +50,12 @@ jobs:
       - run: make install
       - run: python -m pip install -e ".[postgres]"
       - run: make check
+      - name: Restore synthetic pilot to a second PostgreSQL database
+        run: bash scripts/postgres_rehearsal.sh "${{ job.services.postgres.id }}" "$RUNNER_TEMP/e7-restore"
+      - name: Retain synthetic restore result
+        uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-postgres-restore
+          path: |
+            ${{ runner.temp }}/e7-restore/reference.json
+            ${{ runner.temp }}/e7-restore/result.txt

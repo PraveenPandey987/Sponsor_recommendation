@@ -5,6 +5,8 @@ import re
 from urllib import request
 from urllib.parse import urlencode
 
+from .metering import record_response, reserve_read
+
 
 def urlopen(url, **options):
     return request.urlopen(url, **options)
@@ -30,8 +32,11 @@ class YouTubeSource:
     def fetch(self, method, **params):
         params["key"] = self.api_key
         url = "https://www.googleapis.com/youtube/v3/" + method + "?" + urlencode(params)
+        reserve_read("youtube")
         with urlopen(url, timeout=20) as response:
-            return json.load(response)
+            data = json.load(response)
+        record_response("youtube", data)
+        return data
 
     def search(self, query, language):
         token = None

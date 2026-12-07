@@ -5,6 +5,7 @@ import json
 import logging
 import os
 from datetime import timedelta
+from email.utils import parsedate_to_datetime
 from urllib import request
 from urllib.error import HTTPError
 
@@ -12,6 +13,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from .metering import record_response, reserve_read
 from .models import Brief, CardReview, Qualification, Slot, SourceObservation
 
 log = logging.getLogger(__name__)
@@ -95,6 +97,22 @@ def project(document, use="display"):
     return document
 
 
+def retry_after(headers):
+    header = headers.get("Retry-After", "") if headers else ""
+    now = timezone.now()
+    try:
+        reset = (
+            now + timedelta(seconds=int(header))
+            if header.isdecimal()
+            else parsedate_to_datetime(header)
+        )
+        if timezone.is_aware(reset) and reset > now:
+            return reset
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
 def _http_failure(error):
     if error.code == 404:
         return "missing"
@@ -124,14 +142,16 @@ def fetch_json(source, stage, url, *, opener=None, headers=None, body=None, text
         raise SourceError(source, stage, "permission_denied")
     req = request.Request(url, headers=headers or {}, data=body)
     retry_at = None
+    reserve_read(source)
     try:
         with (opener or request.urlopen)(req, timeout=20) as response:
-            return response.read().decode("utf-8-sig") if text else json.load(response)
+            data = response.read().decode("utf-8-sig") if text else json.load(response)
+        record_response(source, data)
+        return data
     except HTTPError as error:
         outcome = _http_failure(error)
         if outcome == "quota_deferred":
-            retry = error.headers.get("Retry-After", "") if error.headers else ""
-            retry_at = timezone.now() + timedelta(seconds=int(retry) if retry.isdigit() else 3600)
+            retry_at = retry_after(error.headers) or timezone.now() + timedelta(hours=1)
     except (OSError, ValueError):
         outcome = "transient"
     failure = SourceError(source, stage, outcome, retry_at)
