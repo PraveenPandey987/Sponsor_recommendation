@@ -1,0 +1,82 @@
+{
+  "origin": "draft",
+  "model": "gemini-2.5-flash",
+  "model_version": "replace-with-exact-returned-version",
+  "permission": {
+    "id": "replace-with-approval-record",
+    "approved_by": "lead-username",
+    "valid_through": "YYYY-MM-DD",
+    "sources": [
+      "youtube"
+    ]
+  },
+  "profile": {
+    "version": "replace-with-pilot-version",
+    "effective_on": "YYYY-MM-DD",
+    "extraction_version": "pilot-1",
+    "niches": [
+      "skincare"
+    ],
+    "regional_languages": [
+      "hi"
+    ],
+    "fit": {
+      "weak": null,
+      "moderate": null,
+      "strong": null
+    },
+    "count_anchors": [],
+    "rate_anchors": [],
+    "examples": [
+      {
+        "label": "strong",
+        "video_id": "replace-video-id",
+        "published_on": "YYYY-MM-DD",
+        "buyer": "students",
+        "problem": "oily skin",
+        "activity": "morning routine",
+        "niche": "skincare",
+        "format": "Long-form",
+        "language": "hi",
+        "distinct": null,
+        "rate_per_1000": null
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "cleanser-description-01",
+      "task": "sponsorship",
+      "video_id": "replace-video-id",
+      "source_id": null,
+      "selector": "description",
+      "language": "hi",
+      "niche": "skincare",
+      "format": "Long-form",
+      "code_switching": false,
+      "truth": "positive",
+      "reviewer": "reviewer-username",
+      "review_seconds": null
+    }
+  ],
+  "references": [
+    {
+      "assessment_id": null,
+      "label": "strong",
+      "video_id": "replace-video-id",
+      "sentence": "Replace with the reviewed explanation."
+    }
+  ],
+  "unrelated": {
+    "assessment_id": null,
+    "label": "moderate",
+    "video_id": "replace-unrelated-video-id",
+    "sentence": "Replace with the reviewed explanation."
+  },
+  "adjudications": {},
+  "release": {
+    "by": "lead-username",
+    "decision": "hold",
+    "reason": "Awaiting sample evaluation."
+  }
+}

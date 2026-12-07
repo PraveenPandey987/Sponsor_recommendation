@@ -4,6 +4,7 @@ venv/
 .env
 .env.*
 !.env.example
+/private/
 
 # Python packages, build output and tool caches
 __pycache__/

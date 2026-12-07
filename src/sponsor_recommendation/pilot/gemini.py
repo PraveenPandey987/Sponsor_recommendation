@@ -27,7 +27,7 @@ class GeminiFlash:
         self.key = key
         self.model = model
 
-    def generate(self, task, video_id, brief, evidence):
+    def generate(self, task, video_id, brief, evidence, *, strict_version=False):
         instruction, schema = TASKS[task]
         packet = {"task": task, "video_id": video_id, "brief": brief, "evidence": evidence}
         system = (
@@ -36,9 +36,9 @@ class GeminiFlash:
             "passages verbatim, without translation. Never infer an advertiser, payment, contact "
             "or promotion from a timestamp alone. " + instruction
         )
-        return self.structured(system, packet, schema)
+        return self.structured(system, packet, schema, strict_version=strict_version)
 
-    def structured(self, system, packet, schema):
+    def structured(self, system, packet, schema, *, strict_version=False):
         """Request a JSON object under the caller's prompt and output schema."""
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
@@ -55,9 +55,12 @@ class GeminiFlash:
             data=json.dumps(body, ensure_ascii=False).encode(),
             headers={"Content-Type": "application/json", "x-goog-api-key": self.key},
         )
+        raw = {}
         try:
             with urllib.request.urlopen(request, timeout=45) as response:
                 raw = json.load(response)
+            if strict_version and not raw.get("modelVersion"):
+                raise ExtractionError("Gemini response has no modelVersion")
             candidate = raw["candidates"][0]
             if candidate.get("finishReason", "STOP") != "STOP":
                 raise UnsupportedJudgment("incomplete_generation")
@@ -83,7 +86,13 @@ class GeminiFlash:
             json.JSONDecodeError,
             UnicodeError,
         ):
+            if strict_version and isinstance(raw, dict) and raw.get("modelVersion"):
+                return {"model": raw["modelVersion"], "abstention": "invalid_generation"}
             raise UnsupportedJudgment("invalid_generation") from None
+        except UnsupportedJudgment as exc:
+            if strict_version:
+                return {"model": raw["modelVersion"], "abstention": str(exc)}
+            raise
         return {
             "judgment": judgment,
             "model": raw.get("modelVersion") or self.model,
