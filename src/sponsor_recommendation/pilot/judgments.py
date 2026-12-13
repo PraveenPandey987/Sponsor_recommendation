@@ -118,7 +118,12 @@ def sponsor_claims(document, evidence):
                 valid = False
             if not valid:
                 raise UnsupportedJudgment("invalid_landing_url")
-        key = (row["advertiser"].casefold(), (row["product"] or "").casefold(), source.get("start"))
+        key = (
+            row["advertiser"].casefold(),
+            (row["product"] or "").casefold(),
+            source.get("start"),
+            row["evidence_id"] if source.get("start") is None else None,
+        )
         if key in seen:
             continue
         seen.add(key)

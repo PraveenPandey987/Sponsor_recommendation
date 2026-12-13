@@ -1,13 +1,17 @@
 """Campaign-owner progress, backed by the persisted discovery and delivery states."""
 
+from collections import Counter
+from datetime import timedelta
+
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .models import Brief
-from .runs import retry_run, start_run
+from .runs import next_batch, retry_run, start_run
 
 
 def _shortfall(reason):
@@ -45,6 +49,8 @@ def _progress(brief, run):
         messages = {
             "configuration": "Discovery needs a configuration update from your pilot team.",
             "permission_denied": "A source declined access. The pilot team can review this brief.",
+            "budget_exhausted": "The provider request budget has been reached. Ask the pilot lead to check the limit before retrying.",
+            "transient": "A provider repeatedly timed out or was temporarily unavailable. Retry to resume from saved observations.",
         }
         return {
             "label": "Discovery paused",
@@ -53,10 +59,43 @@ def _progress(brief, run):
         }
     if run.status == "deferred":
         return {"label": "Waiting for source", "retry_at": run.retry_at, "poll": True}
-    if run.stage == "awaiting_review":
-        return {"label": "Awaiting review", "poll": True}
-    if run.stage == "evidence":
-        return {"label": "Collecting evidence", "poll": True}
+    if run.stage in ("awaiting_review", "evidence"):
+        total = brief.candidates.count()
+        assessed = brief.candidates.exclude(assessment=None).count()
+        reviewing = run.stage == "awaiting_review"
+        label = "Awaiting review" if reviewing else "Collecting evidence"
+        stale = (
+            run.status == "running" and run.lease_until and run.lease_until <= timezone.now()
+        ) or (run.status == "queued" and run.updated_at < timezone.now() - timedelta(minutes=3))
+        if stale:
+            label = "Waiting for worker to resume"
+        summary = {}
+        if reviewing:
+            reasons = Counter()
+            cleared = 0
+            for bucket, issues in brief.candidates.exclude(assessment=None).values_list(
+                "assessment__result__bucket", "assessment__result__reasons"
+            ):
+                if bucket in (1, 2):
+                    cleared += 1
+                else:
+                    reasons.update(issues or [])
+            summary = {
+                "cleared": cleared,
+                "reach": reasons["insufficient_reach"],
+                "coverage": reasons["insufficient_sponsorship_coverage"],
+                "inventory": reasons["incomplete_inventory"],
+            }
+        return {
+            "label": label,
+            "poll": True,
+            "assessed": assessed,
+            "total": total,
+            "stale": bool(stale),
+            "summary": summary,
+            "target": min(max(run.evidence_target, assessed), total),
+            "more": reviewing and assessed < total,
+        }
     if run.status == "queued" and not run.query_index and not run.page_token:
         return {"label": "Queued", "poll": True}
     return {"label": "Searching YouTube", "poll": True}
@@ -76,6 +115,8 @@ def dashboard(request, pk):
                 start_run(brief)
             elif action == "retry" and run:
                 retry_run(run)
+            elif action == "more" and run:
+                next_batch(run)
             else:
                 raise ValueError("This action is unavailable for the current campaign.")
         except ValueError as exc:

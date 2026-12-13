@@ -16,6 +16,12 @@ Each maintenance run removes expired evidence through the existing expiry servic
 
 ## Provider budgets and recovery
 
+The discovery worker screens creators in batches of ten. It prioritizes distinct videos returned by problem and rival searches, then total distinct videos, then candidate ID. This order controls collection effort only. The dashboard shows the number screened, the full pool and the number that cleared automated qualification. **Collect next batch** queues up to ten more before publication. Unscreened creators stay in the pool. The pilot lead should check the remaining supply before publishing a short list.
+
+Each provider dispatch renews the running lease for three minutes. Ctrl+C requeues the interrupted step. After a process crash, restart `python manage.py work_discovery` and let the expired lease be reclaimed. The dashboard shows **Waiting for worker to resume** when a running lease expires. Keep the worker running to handle retries, additional batches and new searches.
+
+Processing reuses permitted inventory for the same cutoff and brief revision, valid segment lookups and validated model results. Channels below the reach floor go to manual review before model calls. When speech sources are disabled, the worker checks descriptions in groups and routes insufficient sponsorship coverage for manual review before spending on fit and comments. A missing SponsorBlock marker gives no negative sponsorship credit.
+
 Set `PILOT_READ_BUDGETS` in the worker environment to a JSON object. Each configured nonnegative integer caps outbound requests for that provider across durable runs for one brief. An empty object leaves the providers uncapped. Measure the first approved sample before setting pilot limits. The following values illustrate the configuration syntax.
 
 ```dotenv

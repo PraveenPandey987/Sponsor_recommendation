@@ -6,12 +6,13 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from .evidence import SourceError, permitted_refs
+from .evidence import SourceError, allowed, observe, permitted_refs
 from .extraction import extract
 from .gemini import DEFAULT_MODEL, PROMPT_VERSION, SCHEMA_VERSION, ExtractionError, GeminiFlash
 from .judgments import UnsupportedJudgment
+from .metering import cache_hit
 from .models import Candidate
-from .qualification import assess, sponsorship_sample
+from .qualification import assess, format_reach, sponsorship_sample
 from .revisions import record_revision, revision_digest
 from .runs import RunFailure
 from .sponsorblock import sponsor_segments
@@ -77,12 +78,57 @@ class Collection:
         self.refs.add(judgment["observation_id"])
         return judgment
 
-    def disclosures(self, upload):
+    def inventory(self):
+        key = f"inventory:{self.brief.revision}:{self.cutoff}:{self.channel}"
+        cached = (
+            self.brief.observations.filter(source="youtube", external_id=key)
+            .order_by("-pk")
+            .first()
+        )
+        if (
+            cached
+            and cached.permits("derive")
+            and permitted_refs(cached.payload["source_refs"], "derive")
+        ):
+            cache_hit("youtube")
+            self.refs.add(cached.pk)
+            return cached.payload["inventory"]
+        inventory = self.provider.inventory(self.channel, self.cutoff)
+        if inventory["inventory_complete"]:
+            refs = inventory["source_refs"] + [
+                i for v in inventory["uploads"] for i in v["source_refs"]
+            ]
+            row = observe(
+                self.brief,
+                "youtube",
+                key,
+                {"inventory": inventory, "source_refs": refs},
+                locator=f"https://www.youtube.com/channel/{self.channel}",
+            )
+            self.refs.add(row.pk)
+        return inventory
+
+    def lookup(self, vid):
+        row = (
+            self.brief.observations.filter(source="sponsorblock", external_id=vid)
+            .order_by("-pk")
+            .first()
+        )
+        if row and row.permits("derive"):
+            cache_hit("sponsorblock")
+            return {
+                "segments": [{**s, "source_refs": [row.pk]} for s in row.payload["segments"]],
+                "outcome": row.outcome,
+                "source_refs": [row.pk],
+            }
+        return sponsor_segments(self.brief, vid)
+
+    def disclosures(self, upload, descriptions=None):
         vid = upload["video_id"]
         try:
-            lookup = sponsor_segments(self.brief, vid)
+            lookup = self.lookup(vid)
         except SourceError as exc:
-            if exc.outcome not in {"permission_denied", "unavailable"}:
+            if exc.outcome not in {"permission_denied", "unavailable", "transient"}:
                 raise
             lookup = {"segments": [], "source_refs": [], "outcome": exc.outcome}
         packet = spoken_packet(self.brief, upload, lookup["segments"])
@@ -105,7 +151,11 @@ class Collection:
         sources = list(_speech(passages))
         if upload["description"].strip():
             sources.append(_text(upload, "description"))
-        judgment = self.judge("sponsorship", vid, sources)
+        judgment = (
+            self.judge("sponsorship", vid, sources)
+            if descriptions is None
+            else descriptions.get(vid)
+        )
         upload["placements"] = []
         upload["spoken_reviewed"] = bool(judgment and any(p["full_video"] for p in passages))
         if judgment:
@@ -122,6 +172,27 @@ class Collection:
         if not upload["placements"] and not upload["spoken_reviewed"]:
             self.hold(vid, "spoken_review", "insufficient_evidence")
         return sources
+
+    def descriptions(self, uploads):
+        # With no permitted speech, only a cited paid description can count.
+        result = {}
+        active = [v for v in uploads if v["description"].strip()]
+        for i in range(0, len(active), 10):
+            batch = active[i : i + 10]
+            inputs = [{**_text(v, "description"), "id": v["video_id"]} for v in batch]
+            judgment = self.judge("sponsorship", batch[0]["video_id"], inputs)
+            if not judgment:
+                reason = self.holds[-1]["reason"]
+                for v in batch[1:]:
+                    self.hold(v["video_id"], "sponsorship", reason)
+                continue
+            for v in batch:
+                vid = v["video_id"]
+                result[vid] = {
+                    **judgment,
+                    "result": [c for c in judgment["result"] if c["evidence_id"] == vid],
+                }
+        return result
 
     def comments(self, upload):
         vid = upload["video_id"]
@@ -141,7 +212,7 @@ class Collection:
 
     def collect(self):
         try:
-            inventory = self.provider.inventory(self.channel, self.cutoff)
+            inventory = self.inventory()
         except SourceError as exc:
             if exc.outcome not in {"missing", "unavailable"}:
                 raise
@@ -158,15 +229,41 @@ class Collection:
         )
         self.refs.update(inventory["source_refs"])
         sample = sponsorship_sample(inventory["uploads"], self.cutoff)
+        window = [
+            v
+            for v in inventory["uploads"]
+            if sample["start"] <= v["published_on"] < sample["cutoff"]
+        ]
+        reach = format_reach(window, self.brief.details["placement_format"])
+        viable = inventory["inventory_complete"] and any(r["qualified"] for r in reach.values())
+        if not viable and inventory["inventory_complete"]:
+            self.hold(None, "reach", "verify_format_and_reach_before_collecting_more_evidence")
         relevant = 0
+        description_sources = {}
+        if viable and not any(
+            allowed(s, "retrieve") and allowed(s, "extract") for s in ("transcript", "audio")
+        ):
+            selected = [v for v in window if v["video_id"] in sample["ids"]]
+            claims = self.descriptions(selected)
+            for v in selected:
+                description_sources[v["video_id"]] = self.disclosures(v, claims)
+            preliminary = assess(self.brief, inventory, self.cutoff)
+            if "insufficient_sponsorship_coverage" in preliminary["reasons"]:
+                viable = False
+                self.hold(None, "intent", "verify_sponsorship_before_collecting_comments")
         # Inventory is newest first. Reach uses all uploads, independently of the sponsor sample.
         for upload in inventory["uploads"]:
             self.refs.update(upload["source_refs"])
+            if not viable:
+                continue
             vid = upload["video_id"]
             sampled = vid in sample["ids"]
             if not sampled and relevant >= 10:
                 continue
-            sources = self.disclosures(upload) if sampled else [_text(upload, "description")]
+            if vid in description_sources:
+                sources = description_sources[vid]
+            else:
+                sources = self.disclosures(upload) if sampled else [_text(upload, "description")]
             judgment = self.judge("fit", vid, [_text(upload, "title"), *sources])
             upload["relevant"] = bool(judgment and judgment["result"]["relevant"])
             if upload["relevant"]:

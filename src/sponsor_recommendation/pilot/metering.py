@@ -4,23 +4,33 @@ import json
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Sum
+from django.utils import timezone
 
 from .db_retry import retry_locked
-from .models import Brief, SourceUsage
+from .models import Brief, DiscoveryRun, SourceUsage
 
 _scope = ContextVar("discovery_meter", default=None)
+_lease = ContextVar("worker_lease", default=None)
+LEASE_DURATION = timedelta(minutes=3)
 
 
 class MeterFailure(Exception):
     """Worker-visible reason a provider request cannot start."""
 
 
+@contextmanager
 def meter_run(run):
-    return meter_brief(run.brief_id, run.pk)
+    token = _lease.set(run.lease_token)
+    try:
+        with meter_brief(run.brief_id, run.pk):
+            yield
+    finally:
+        _lease.reset(token)
 
 
 @contextmanager
@@ -52,6 +62,13 @@ def _reserve(scope, source):
     budget = read_budgets().get(source)
     # A brief lock serializes reservations across all revisions and worker leases.
     Brief.objects.select_for_update().get(pk=scope["brief_id"])
+    if scope["run_id"] and _lease.get():
+        now = timezone.now()
+        owned = DiscoveryRun.objects.filter(
+            pk=scope["run_id"], status="running", lease_token=_lease.get(), lease_until__gt=now
+        )
+        if not owned.update(lease_until=now + LEASE_DURATION, updated_at=now):
+            raise MeterFailure("lease_expired")
     if budget is not None:
         used = (
             SourceUsage.objects.filter(brief_id=scope["brief_id"], source=source).aggregate(

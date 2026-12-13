@@ -155,7 +155,10 @@ def fetch_json(source, stage, url, *, opener=None, headers=None, body=None, text
     except (OSError, ValueError):
         outcome = "transient"
     failure = SourceError(source, stage, outcome, retry_at)
-    log.warning("Evidence request failed: %s", failure)
+    if source == "sponsorblock" and outcome == "missing":
+        log.debug("No SponsorBlock interval returned.")
+    else:
+        log.warning("Evidence request failed: %s", failure)
     raise failure
 
 

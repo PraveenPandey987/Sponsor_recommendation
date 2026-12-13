@@ -174,6 +174,7 @@ class DiscoveryRun(models.Model):
     query_index = models.PositiveIntegerField(default=0)
     page_token = models.TextField(blank=True)
     last_candidate_id = models.PositiveBigIntegerField(default=0)
+    evidence_target = models.PositiveIntegerField(default=10)
     lease_token = models.UUIDField(null=True)
     lease_until = models.DateTimeField(null=True)
     error = models.CharField(max_length=64, blank=True)

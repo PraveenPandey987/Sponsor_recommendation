@@ -8,15 +8,15 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from .db_retry import retry_locked
 from .discovery import buyer_queries, competitor_queries, retain_hit
 from .evidence import SourceError, allowed, retry_after
-from .metering import MeterFailure, meter_run
-from .models import DiscoveryRun
+from .metering import LEASE_DURATION, MeterFailure, meter_run
+from .models import Brief, DiscoveryRun
 from .sources import YouTubeSource
 
 ALGORITHM_VERSION = "youtube-v1"
@@ -85,7 +85,7 @@ def claim():
             status="running",
             first_claimed_at=Coalesce("first_claimed_at", now),
             lease_token=token,
-            lease_until=now + timedelta(minutes=30),
+            lease_until=now + LEASE_DURATION,
             updated_at=now,
         ):
             return DiscoveryRun.objects.select_related("brief").get(pk=pk, lease_token=token)
@@ -112,6 +112,7 @@ def _advance(job):
     job.retryable = False
     job.retry_at = None
     job.attempts = 0
+    job.error = job.failure_stage = ""
     _release(job)
 
 
@@ -137,8 +138,41 @@ def commit_page(run, records, next_token):
     return True
 
 
+@transaction.atomic
+def next_batch(run):
+    brief = Brief.objects.select_for_update().get(pk=run.brief_id)
+    if hasattr(brief, "delivery") or not brief.candidates.filter(assessment=None).exists():
+        raise ValueError("No further collection is available.")
+    assessed = brief.candidates.exclude(assessment=None).count()
+    changed = DiscoveryRun.objects.filter(
+        pk=run.pk, status="complete", stage="awaiting_review", evidence_target=run.evidence_target
+    ).update(
+        status="queued", stage="evidence", evidence_target=assessed + 10, updated_at=timezone.now()
+    )
+    if not changed:
+        raise ValueError("Collection is already in progress.")
+
+
+def next_candidate(run):
+    pool = run.brief.candidates
+    if pool.exclude(assessment=None).count() >= run.evidence_target:
+        return None
+    # A primary-key cursor would omit earlier IDs after a higher-priority hit.
+    return (
+        pool.filter(assessment=None)
+        .annotate(
+            relevant_hits=Count(
+                "hits__video_id", filter=Q(hits__kind__in=["problem", "rival"]), distinct=True
+            ),
+            videos=Count("hits__video_id", distinct=True),
+        )
+        .order_by("-relevant_hits", "-videos", "pk")
+        .first()
+    )
+
+
 def _collect(run):
-    candidate = run.brief.candidates.filter(pk__gt=run.last_candidate_id).order_by("pk").first()
+    candidate = next_candidate(run)
     if candidate:
         from .pipeline import collect_candidate, persist_candidate
 
@@ -203,8 +237,14 @@ def work_one(source=None):
     run = claim()
     if not run:
         return False
-    with meter_run(run):
-        _work(run, source)
+    try:
+        with meter_run(run):
+            _work(run, source)
+    except KeyboardInterrupt:
+        DiscoveryRun.objects.filter(
+            pk=run.pk, lease_token=run.lease_token, status="running"
+        ).update(status="queued", lease_token=None, lease_until=None, updated_at=timezone.now())
+        raise
     return True
 
 

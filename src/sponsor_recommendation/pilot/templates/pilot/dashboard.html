@@ -6,6 +6,21 @@
 <p>{{ brief.details.product|default:brief.niche }}</p>
 <section class="panel" aria-label="Discovery progress">
   <p class="pill" role="status" id="progress">{{ progress.label }}</p>
+  {% if progress.stale %}<p>The worker stopped reporting progress. Start <code>python manage.py work_discovery</code> on the application host to resume this brief.</p>{% endif %}
+  {% if progress.total %}
+    <p id="counts" data-assessed="{{ progress.assessed }}">{{ progress.assessed }} of {{ progress.total }} discovered creators screened. Current target {{ progress.target }}.</p>
+    {% if progress.summary %}
+      <p>{{ progress.summary.cleared }} cleared automated checks. A reviewer must verify evidence and a public business contact before publication.</p>
+      {% if progress.summary.reach %}<p>{{ progress.summary.reach }} need format or reach verification.</p>{% endif %}
+      {% if progress.summary.coverage %}<p>{{ progress.summary.coverage }} need more sponsorship evidence. Review spoken disclosures manually or supply authorized captions.</p>{% endif %}
+      {% if progress.summary.inventory %}<p>{{ progress.summary.inventory }} have incomplete upload histories.</p>{% endif %}
+      {% if user.is_staff %}<p><a href="{% url 'review-queue' %}">Review creator evidence</a></p>{% endif %}
+    {% endif %}
+    {% if progress.more %}
+      <p>The remaining search results are saved. Each additional batch uses provider requests to screen up to 10 more creators.</p>
+      <form method="post">{% csrf_token %}<button name="action" value="more">Collect next batch</button></form>
+    {% endif %}
+  {% endif %}
   {% if error %}<p role="alert">{{ error }}</p>{% endif %}
   {% if progress.delivery %}
     <h2>{{ progress.count }} creator{{ progress.count|pluralize }} in your shortlist</h2>
@@ -37,7 +52,9 @@
     try {
       if (!document.hidden) {
         const response = await fetch(window.location.href, {headers: {Accept: "application/json"}, cache: "no-store"});
-        if (response.redirected || (response.ok && (await response.json()).label !== document.querySelector("#progress").textContent.trim())) {
+        const next = response.ok && !response.redirected ? await response.json() : null;
+        if (response.redirected || (next && (next.label !== document.querySelector("#progress").textContent.trim() ||
+            (next.total && String(next.assessed) !== document.querySelector("#counts")?.dataset.assessed)))) {
           window.location.reload();
           return;
         }
