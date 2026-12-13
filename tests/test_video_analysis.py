@@ -173,7 +173,8 @@ def test_reviewer_can_recheck_a_previous_batch_once(
     owner_client.force_login(django_user_model.objects.create_user(username="staff", is_staff=True))
     assert b"Recheck with Gemini" in owner_client.get(url).content
     assert owner_client.post(url, {"action": "video_recheck"}).status_code == 302
-    assert owner_client.post(url, {"action": "video_recheck"}).status_code == 422
+    assert owner_client.post(url, {"action": "video_recheck"}).status_code == 302
+    assert b"Video recheck queued" in owner_client.get(url).content
     assert requests == []
     assert work_one()
     run.refresh_from_db()
@@ -183,6 +184,62 @@ def test_reviewer_can_recheck_a_previous_batch_once(
     assert owner_client.get(url).status_code == 409
     card = owner_client.get(f"/portal/reviews/{c.assessment_id}/")
     assert b"Gemini speech review" in card.content and b"94s" in card.content
+
+
+def test_stranded_video_recheck_resumes_once(setup, settings, owner_client, django_user_model):
+    from sponsor_recommendation.pilot.dashboard import _progress
+    from sponsor_recommendation.pilot.runs import next_batch, start_run, work_one
+
+    c, requests, _ = setup
+    policy = settings.PILOT_SOURCE_POLICIES.pop("gemini_video")
+    old = pipeline.persist_candidate(c, CUTOFF, pipeline.collect_candidate(c, CUTOFF))
+    settings.PILOT_SOURCE_POLICIES["gemini_video"] = policy
+    run, _ = start_run(c.brief)
+    run.status, run.stage, run.cutoff = "complete", "awaiting_review", CUTOFF
+    run.video_recheck = old
+    run.save()
+    Candidate.objects.create(brief=c.brief, channel_id=recordings.CHANNELS[1])
+    assert not _progress(c.brief, run)["more"]
+    with pytest.raises(ValueError):
+        next_batch(run)
+    url = f"/portal/reviews/{old.pk}/"
+    owner_client.force_login(django_user_model.objects.create_user(username="staff", is_staff=True))
+    page = owner_client.get(url).content
+    assert b"Video recheck queued" in page and b"Recheck with Gemini" not in page
+    assert work_one() and not work_one()
+    c.refresh_from_db()
+    run.refresh_from_db()
+    assert len(requests) == 5 and c.assessment_id != old.pk
+    assert run.status == "complete" and run.video_recheck_id is None
+    assert (
+        owner_client.get(url, HTTP_ACCEPT="application/json").json()["current"] == c.assessment_id
+    )
+
+
+def test_recheck_progress_is_scoped_to_reviewer_and_sample(setup, owner_client, django_user_model):
+    from django.utils import timezone
+
+    from sponsor_recommendation.pilot.runs import claim, start_run
+
+    c, _, _ = setup
+    old = pipeline.persist_candidate(c, CUTOFF, pipeline.collect_candidate(c, CUTOFF))
+    run, _ = start_run(c.brief)
+    run.stage, run.cutoff, run.video_recheck = "evidence", CUTOFF, old
+    run.save()
+    url = f"/portal/reviews/{old.pk}/"
+    assert owner_client.get(url, HTTP_ACCEPT="application/json").status_code == 404
+    owner_client.force_login(django_user_model.objects.create_user(username="staff", is_staff=True))
+    assert claim().pk == run.pk
+    message = owner_client.get(url, HTTP_ACCEPT="application/json").json()["message"]
+    assert "running" in message and "5 of 5" in message
+    assert "remaining evidence" in message
+    run.status, run.error, run.retry_at = "deferred", "quota_deferred", timezone.now()
+    run.save()
+    deferred = owner_client.get(url, HTTP_ACCEPT="application/json").json()
+    assert deferred["poll"] and "quota" in deferred["message"] and "IST" in deferred["message"]
+    run.status, run.error = "failed", "budget_exhausted"
+    run.save()
+    assert b"budget" in owner_client.get(url).content
 
 
 def test_quota_defers_the_run(setup):
@@ -206,3 +263,52 @@ def test_quota_defers_the_run(setup):
     assert not work_one()
     c.refresh_from_db()
     assert c.assessment_id is None
+
+
+def test_recheck_opens_new_assessment_in_browser(
+    live_server, setup, settings, owner_client, django_user_model
+):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections
+    from playwright.sync_api import expect, sync_playwright
+
+    from sponsor_recommendation.pilot.runs import start_run, work_one
+
+    c, requests, _ = setup
+    policy = settings.PILOT_SOURCE_POLICIES.pop("gemini_video")
+    old = pipeline.persist_candidate(c, CUTOFF, pipeline.collect_candidate(c, CUTOFF))
+    settings.PILOT_SOURCE_POLICIES["gemini_video"] = policy
+    run, _ = start_run(c.brief)
+    run.status, run.stage, run.cutoff = "complete", "awaiting_review", CUTOFF
+    run.save()
+    owner_client.force_login(django_user_model.objects.create_user(username="staff", is_staff=True))
+    cookie = settings.SESSION_COOKIE_NAME
+
+    def run_worker():
+        try:
+            assert work_one()
+            c.refresh_from_db()
+            assert c.assessment_id != old.pk
+        finally:
+            connections.close_all()
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(channel="chrome")
+        page = browser.new_page()
+        errors = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.context.add_cookies(
+            [{"name": cookie, "value": owner_client.cookies[cookie].value, "url": live_server.url}]
+        )
+        page.goto(f"{live_server.url}/portal/reviews/{old.pk}/")
+        page.get_by_role("button", name="Recheck with Gemini").click()
+        expect(page.get_by_role("status")).to_contain_text("Video recheck queued")
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            executor.submit(run_worker).result()
+        expect(page).to_have_url(
+            f"{live_server.url}/portal/reviews/{c.assessment_id}/", timeout=12000
+        )
+        expect(page.locator("h3").first).to_contain_text("Gemini speech review")
+        assert not errors and len(requests) == 5
+        browser.close()

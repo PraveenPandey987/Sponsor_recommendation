@@ -56,7 +56,7 @@ To let Gemini review public video URLs, add `"gemini_video":{"uses":["retrieve",
 
 The worker prefers available timed captions and authorized audio. For missing speech it sends the public URL, relevant targeting fields and any SponsorBlock time bounds to Gemini. With no markers it requests the whole video. Missing audio, incomplete responses and invalid timestamps stay unverified. A clip with no disclosure cannot clear the rest of the video. Before approving a proposal, listen to the original playback, verify each quoted disclosure and product, and check any whole-video findings. Correct errors or abstain.
 
-For a previously screened creator with insufficient sponsorship coverage, open **Review creator evidence** and choose **Recheck with Gemini**. Only an unreviewed, uncorrected assessment on an unpublished brief is eligible. This queues one creator at the original cutoff. Reopen the latest assessment when collection finishes.
+For a previously screened creator with insufficient sponsorship coverage, open **Review creator evidence** and choose **Recheck with Gemini**. Only an unreviewed, uncorrected assessment on an unpublished brief is eligible. This queues one creator at the original cutoff. The page shows saved video results and automatic retry times, then opens the updated assessment. A saved result can cover just one clip. The separate assessable count determines sponsorship coverage.
 
 New collections also use this option. A creator can have 50 sampled videos and several clips per video. Successful checks are reused while valid for the same inputs, model and brief revision. Video requests count toward the shared per-brief `gemini` request limit in `PILOT_READ_BUDGETS`. This counts requests, and a long video can cost more than a short one.
 

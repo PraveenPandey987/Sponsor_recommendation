@@ -8,7 +8,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, F, Q, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -76,6 +76,13 @@ def claim():
         Q(status="queued")
         | Q(status="running", lease_until__lte=now)
         | Q(status="deferred", retry_at__lte=now)
+        # A worker predating video rechecks can finish a batch without consuming the request.
+        | Q(
+            status="complete",
+            stage="awaiting_review",
+            video_recheck__isnull=False,
+            lease_token=None,
+        )
     )
     jobs = DiscoveryRun.objects.filter(ready, brief__delivery__isnull=True)
     # Conditional UPDATE is the compare-and-swap for two pollers racing for the same job.
@@ -83,6 +90,9 @@ def claim():
         token = uuid4()
         if DiscoveryRun.objects.filter(ready, pk=pk).update(
             status="running",
+            stage=Case(
+                When(video_recheck__isnull=False, then=Value("evidence")), default=F("stage")
+            ),
             first_claimed_at=Coalesce("first_claimed_at", now),
             lease_token=token,
             lease_until=now + LEASE_DURATION,
@@ -145,7 +155,11 @@ def next_batch(run):
         raise ValueError("No further collection is available.")
     assessed = brief.candidates.exclude(assessment=None).count()
     changed = DiscoveryRun.objects.filter(
-        pk=run.pk, status="complete", stage="awaiting_review", evidence_target=run.evidence_target
+        pk=run.pk,
+        status="complete",
+        stage="awaiting_review",
+        evidence_target=run.evidence_target,
+        video_recheck=None,
     ).update(
         status="queued", stage="evidence", evidence_target=assessed + 10, updated_at=timezone.now()
     )

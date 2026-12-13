@@ -4,8 +4,9 @@ from datetime import datetime
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
@@ -13,7 +14,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from . import video_analysis
 from .evidence import displayable
 from .models import Candidate, CardReview, ScoringProfile
-from .review import correct, decide, sources
+from .review import correct, decide, sources, watch
 from .review_views import _assessment
 
 
@@ -134,6 +135,50 @@ def review_packet(candidate, form, clock):
     }
 
 
+def _recheck_progress(assessment, run):
+    candidate = assessment.candidate
+    progress = {"current": candidate.assessment_id, "message": "", "poll": False}
+    if candidate.assessment_id and candidate.assessment_id != assessment.pk:
+        progress["replacement"] = reverse("review-card", args=[candidate.assessment_id])
+    if not run or run.video_recheck_id != assessment.pk or candidate.assessment_id != assessment.pk:
+        return progress
+    if not displayable(assessment.result):
+        return progress
+    if run.status == "failed":
+        from .dashboard import _progress
+
+        reason = _progress(candidate.brief, run).get("message", "See campaign progress.")
+        progress["message"] = "Video recheck paused. " + reason
+        return progress
+    progress["poll"] = True
+    if run.status == "deferred":
+        retry = timezone.localtime(run.retry_at).strftime("%d %b, %H:%M %Z")
+        reason = (
+            "Provider quota reached"
+            if run.error == "quota_deferred"
+            else "Waiting for the provider"
+        )
+        progress["message"] = f"{reason}. Automatic retry after {retry}."
+    elif run.status == "running":
+        if run.lease_until and run.lease_until <= timezone.now():
+            progress["message"] = "Waiting for the worker to resume."
+        else:
+            progress["message"] = "Video recheck running."
+    else:
+        progress["message"] = "Video recheck queued."
+    sample = {watch(v["video_id"]) for v in assessment.result["coverage"]["videos"]}
+    observations = candidate.brief.observations.filter(
+        source=video_analysis.SOURCE, removed_at=None, expires_at__gt=timezone.now()
+    ).only("locator", "source", "uses", "expires_at", "removed_at")
+    saved = {o.locator.partition("&")[0] for o in observations if o.permits("display")}
+    progress["message"] += (
+        f" Gemini results saved for {len(saved & sample)} of {len(sample)} sampled videos."
+    )
+    if sample and sample <= saved and run.status == "running":
+        progress["message"] += " The worker is processing the remaining evidence."
+    return progress
+
+
 @never_cache
 @login_required
 @require_http_methods(["GET", "POST"])
@@ -142,6 +187,11 @@ def card(request, pk):
     from .evidence import project
 
     assessment = _assessment(request.user, pk)
+    if request.method == "GET" and request.headers.get("Accept") == "application/json":
+        brief = assessment.candidate.brief
+        return JsonResponse(
+            _recheck_progress(assessment, brief.runs.filter(revision=brief.revision).first())
+        )
     candidate = Candidate.objects.select_for_update().get(pk=assessment.candidate_id)
     if candidate.assessment_id != pk:
         return render(
@@ -152,6 +202,7 @@ def card(request, pk):
     rechecking = bool(run and run.video_recheck_id == pk)
     can_recheck = bool(
         run
+        and not run.video_recheck_id
         and run.status == "complete"
         and run.stage == "awaiting_review"
         and run.cutoff == assessment.cutoff
@@ -188,6 +239,8 @@ def card(request, pk):
             if not displayable(assessment.result) or hasattr(candidate.brief, "delivery"):
                 raise ValueError("This assessment is unavailable for a new decision.")
             if request.POST.get("action") == "video_recheck":
+                if rechecking:
+                    return redirect("review-card", pk=pk)
                 if not can_recheck or not candidate.brief.runs.filter(
                     pk=run.pk, status="complete", stage="awaiting_review", video_recheck=None
                 ).update(
@@ -239,7 +292,7 @@ def card(request, pk):
             "candidate": candidate,
             "assessment": assessment,
             "can_recheck": can_recheck,
-            "rechecking": rechecking,
+            "recheck": _recheck_progress(assessment, run) if rechecking else None,
             "proposal": proposal,
             "labels": ("weak", "moderate", "strong"),
             "profiles": ScoringProfile.objects.filter(frozen=True).order_by("-pk"),

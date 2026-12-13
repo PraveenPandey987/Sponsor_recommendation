@@ -6,7 +6,40 @@
 <form method="post" class="panel">{% csrf_token %}
 <p>Check this creator’s {{ result.coverage.sampled }} sampled videos. Gemini uses SponsorBlock clips when available and scans whole videos without markers. API charges may apply.</p>
 <button name="action" value="video_recheck">Recheck with Gemini</button></form>
-{% elif rechecking %}<p role="status">Video recheck requested. See campaign progress and reopen the current review when it finishes.</p>{% endif %}
+{% elif recheck.message %}
+<section class="panel"><p id="recheck-status" role="status">{{ recheck.message }}</p>
+{% if user.pk == candidate.brief.owner_id %}<a href="{% url 'discovery-dashboard' candidate.brief_id %}">Campaign progress</a>{% endif %}
+</section>
+{% if recheck.poll %}
+<script>
+  async function refreshRecheck() {
+    if (!document.hidden) {
+      try {
+        const response = await fetch(window.location.href, {headers: {Accept: "application/json"}, cache: "no-store"});
+        if (response.redirected || response.status === 404) return;
+        if (response.ok) {
+          const state = await response.json();
+          if (state.replacement) {
+            window.location.replace(state.replacement);
+            return;
+          }
+          if (!state.message) {
+            window.location.reload();
+            return;
+          }
+          document.querySelector("#recheck-status").textContent = state.message;
+          if (!state.poll) return;
+        }
+      } catch {
+        document.querySelector("#recheck-status").textContent = "Waiting to reconnect to the server.";
+      }
+    }
+    window.setTimeout(refreshRecheck, 5000);
+  }
+  window.setTimeout(refreshRecheck, 5000);
+</script>
+{% endif %}
+{% endif %}
 <p>{{ candidate.brief.details.product }} · {{ candidate.brief.details.boundary }}</p>
 {% for video in proposal.inventory.uploads %}<details><summary>{{ video.video_id }} · {{ video.published_on }} · {{ video.format }}</summary>
 <a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}">Review video</a>
