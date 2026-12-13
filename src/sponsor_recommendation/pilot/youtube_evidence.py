@@ -18,17 +18,22 @@ def _day(value):
     return datetime.fromisoformat(value).astimezone(IST).date()
 
 
-def _format(item):
-    if item.get("format") in ("Shorts", "Long-form"):
-        return item["format"]
-    # Very short horizontal videos also exist; leave ambiguous uploads for review.
+def duration_seconds(item):
     match = re.fullmatch(
         r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", item.get("contentDetails", {}).get("duration", "")
     )
     if match:
         h, m, s = (int(v or 0) for v in match.groups())
-        if h * 3600 + m * 60 + s > 180:
-            return "Long-form"
+        return h * 3600 + m * 60 + s
+    return None
+
+
+def _format(item):
+    if item.get("format") in ("Shorts", "Long-form"):
+        return item["format"]
+    # Very short horizontal videos also exist; leave ambiguous uploads for review.
+    if (duration_seconds(item) or 0) > 180:
+        return "Long-form"
     return "unknown"
 
 
@@ -45,6 +50,7 @@ def _upload(item):
         or "unknown",
         "views": int(views) if views is not None else None,
         "format": _format(item),
+        "duration_seconds": duration_seconds(item),
     }
 
 
@@ -63,6 +69,13 @@ class YouTubeEvidence:
         return fetch_json(
             "youtube", method, url, opener=self.opener, headers={"X-Goog-Api-Key": self.api_key}
         )
+
+    def durations(self, ids):
+        """Backfill only what is missing from older cached inventories."""
+        if not ids:
+            return {}
+        data = self._fetch("videos", part="contentDetails", id=",".join(ids))
+        return {item["id"]: duration_seconds(item) for item in data["items"] if item["id"] in ids}
 
     def inventory(self, channel_id, cutoff):
         channels = self._fetch("channels", part="snippet,contentDetails", id=channel_id)["items"]

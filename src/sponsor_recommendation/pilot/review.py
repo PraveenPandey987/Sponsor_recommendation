@@ -28,7 +28,7 @@ def sources(assessment, video_id):
     placements = []
     for video in videos:
         for claim in video["placements"]:
-            params = {"t": claim["timestamp"]} if claim.get("timestamp") is not None else {}
+            params = {"t": int(claim["timestamp"])} if claim.get("timestamp") is not None else {}
             placements.append(
                 {
                     **claim,
@@ -37,6 +37,9 @@ def sources(assessment, video_id):
                 }
             )
     links = [identity, watch(video_id), *comments, *[p["url"] for p in placements]]
+    for video in data.get("proposal", {}).get("videos", []):
+        if any(check["full_video"] for check in video.get("video_checks", [])):
+            links.append(watch(video["video_id"]))
     return {
         "links": list(dict.fromkeys(links)),
         "comment_links": comments,

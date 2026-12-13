@@ -43,12 +43,22 @@ Open `http://127.0.0.1:8000/health/` for process liveness. It returns `{"status"
 1. Install the development dependencies above. Run `python manage.py migrate` and create a local pilot lead with `python manage.py createsuperuser`. The lead can also review candidates. Use separate owner accounts for real campaigns.
 2. If the ignored `.env` file is missing, copy `.env.example` to `.env`. Set a shared random `DJANGO_SECRET_KEY`, `YOUTUBE_API_KEY`, `GEMINI_API_KEY` and an available Gemini Flash model in `GEMINI_MODEL`. Process environment variables take priority. Restart both processes after changes.
 3. Configure `PILOT_SOURCE_POLICIES` as one line of JSON. Each enabled source (`youtube`, `sponsorblock`, `transcript`, `audio`, `gemini`) needs approved uses and a positive retention period in days. An empty object disables live retrieval. See the example entry in `.env.example`. Only allow extraction, display or export when permitted.
-4. For timed speech, configure an authorized transcript endpoint or a YouTube OAuth token with permission to download the relevant caption tracks. Optional authorized audio can be transcribed by Gemini Flash. The example file documents the endpoint responses. Missing speech coverage stays visible to reviewers.
+4. For timed speech, configure an authorized transcript endpoint or a YouTube OAuth token with permission to download the relevant caption tracks. Optional authorized audio can be transcribed by Gemini Flash. The example file documents the endpoint responses. For missing speech, you can also enable direct Gemini video checks below.
 5. Start `python manage.py runserver` and `python manage.py work_discovery` in separate terminals with the same environment and database. Schedule `python manage.py expire_evidence` to purge expired observations. Use `work_discovery --once` to drain currently runnable work in a local check.
 6. Sign in at [the portal](http://127.0.0.1:8000/portal/). Select **New brief**, confirm the campaign and select **Find creators**. A staff lead or assigned reviewer uses **Review** to check evidence, correct claims and verify business contacts. A calibrated, frozen profile is required for reviewed delivery. Reserve the fixture profile for automated tests.
 7. From the staff publication queue, preview and publish the reviewed supply. Owners open **View shortlist**, record recognition and inspect the evidence. Opening a contact route never records a send. Use **Record outreach** after sending a pricing inquiry. The lead can inspect the pilot report at `/portal/report/`.
 
 The full test suite requires Google Chrome accessible to Playwright. Run `python -m pytest contracts/e6/portal_contract.py contracts/e6/cards_browser.py` for the three browser cases alone. These exercise the real web application against recorded provider responses, without live API credentials.
+
+### Optional public YouTube video checks
+
+To let Gemini review public video URLs, add `"gemini_video":{"uses":["retrieve","derive","display"],"ttl_days":30}` inside `PILOT_SOURCE_POLICIES` with your approved retention period. Keep the existing YouTube, SponsorBlock and Gemini entries. The worker checks permission to extract the inputs and to derive and display results. Use a model with [YouTube URL input](https://ai.google.dev/gemini-api/docs/video-understanding#youtube). Apply migrations and restart both processes. This path uses the existing Gemini key and needs no caption OAuth token.
+
+The worker prefers available timed captions and authorized audio. For missing speech it sends the public URL, relevant targeting fields and any SponsorBlock time bounds to Gemini. With no markers it requests the whole video. Missing audio, incomplete responses and invalid timestamps stay unverified. A clip with no disclosure cannot clear the rest of the video. Before approving a proposal, listen to the original playback, verify each quoted disclosure and product, and check any whole-video findings. Correct errors or abstain.
+
+For a previously screened creator with insufficient sponsorship coverage, open **Review creator evidence** and choose **Recheck with Gemini**. Only an unreviewed, uncorrected assessment on an unpublished brief is eligible. This queues one creator at the original cutoff. Reopen the latest assessment when collection finishes.
+
+New collections also use this option. A creator can have 50 sampled videos and several clips per video. Successful checks are reused while valid for the same inputs, model and brief revision. Video requests count toward the shared per-brief `gemini` request limit in `PILOT_READ_BUDGETS`. This counts requests, and a long video can cost more than a short one.
 
 ## Pilot enrollment and discovery API
 

@@ -172,7 +172,12 @@ def next_candidate(run):
 
 
 def _collect(run):
-    candidate = next_candidate(run)
+    if run.video_recheck_id:
+        candidate = run.brief.candidates.filter(
+            assessment_id=run.video_recheck_id, assessment__reviews=None
+        ).first()
+    else:
+        candidate = next_candidate(run)
     if candidate:
         from .pipeline import collect_candidate, persist_candidate
 
@@ -180,6 +185,19 @@ def _collect(run):
     with transaction.atomic():
         owned = _locked(run)
         if not owned:
+            return
+        if owned.video_recheck_id:
+            if candidate:
+                current = owned.brief.candidates.select_for_update().get(pk=candidate.pk)
+                if (
+                    current.assessment_id == owned.video_recheck_id
+                    and not current.assessment.reviews.exists()
+                    and not hasattr(owned.brief, "delivery")
+                ):
+                    persist_candidate(current, run.cutoff, prepared)
+            owned.video_recheck = None
+            owned.stage = "awaiting_review"
+            _advance(owned)
             return
         if candidate:
             persist_candidate(candidate, run.cutoff, prepared)

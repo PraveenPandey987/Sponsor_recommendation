@@ -6,6 +6,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
+from . import video_analysis
 from .evidence import SourceError, allowed, observe, permitted_refs
 from .extraction import extract
 from .gemini import DEFAULT_MODEL, PROMPT_VERSION, SCHEMA_VERSION, ExtractionError, GeminiFlash
@@ -123,6 +124,37 @@ class Collection:
             }
         return sponsor_segments(self.brief, vid)
 
+    def review_video(self, upload, lookup, packet):
+        vid = upload["video_id"]
+        reviewed = {p["segment_id"] for p in packet["passages"]}
+        checks = []
+        if not video_analysis.enabled() or any(p["full_video"] for p in packet["passages"]):
+            return checks
+        for segment in lookup["segments"] or [None]:
+            if segment and segment["id"] in reviewed:
+                continue
+            try:
+                check = video_analysis.analyze(self.brief, self.model, upload, segment)
+            except UnsupportedJudgment as exc:
+                self.hold(vid, "video", str(exc))
+                continue
+            checks.append(check)
+            if check["full_video"]:
+                upload["spoken_reviewed"] = True
+            for claim in check["claims"]:
+                upload["placements"].append(
+                    {
+                        **claim,
+                        "source_refs": [*claim["source_refs"], check["observation_id"]],
+                        "extractor": {
+                            "model": check["model"],
+                            "prompt_version": check["version"],
+                            "schema_version": check["version"],
+                        },
+                    }
+                )
+        return checks
+
     def disclosures(self, upload, descriptions=None):
         vid = upload["video_id"]
         try:
@@ -169,6 +201,25 @@ class Collection:
                         },
                     }
                 )
+        checks = self.review_video(upload, lookup, packet)
+        if checks:
+            self.refs.update(c["observation_id"] for c in checks)
+            video = self.videos[-1]
+            video["video_checks"] = checks
+            video["source_refs"] = sorted(refs | {c["observation_id"] for c in checks})
+            video["spoken_status"] = "video_review" if upload["spoken_reviewed"] else "clip_review"
+            # One read may also be disclosed in the description. Prefer its playback link.
+            spoken = {
+                (c["advertiser"].casefold(), (c["product"] or "").casefold())
+                for c in upload["placements"]
+                if c["timestamp"] is not None
+            }
+            upload["placements"] = [
+                c
+                for c in upload["placements"]
+                if c["timestamp"] is not None
+                or (c["advertiser"].casefold(), (c["product"] or "").casefold()) not in spoken
+            ]
         if not upload["placements"] and not upload["spoken_reviewed"]:
             self.hold(vid, "spoken_review", "insufficient_evidence")
         return sources
@@ -239,6 +290,14 @@ class Collection:
         if not viable and inventory["inventory_complete"]:
             self.hold(None, "reach", "verify_format_and_reach_before_collecting_more_evidence")
         relevant = 0
+        if viable and video_analysis.enabled():
+            missing = [
+                v for v in window if v["video_id"] in sample["ids"] and "duration_seconds" not in v
+            ]
+            if missing:
+                durations = self.provider.durations([v["video_id"] for v in missing])
+                for upload in missing:
+                    upload["duration_seconds"] = durations.get(upload["video_id"])
         description_sources = {}
         if viable and not any(
             allowed(s, "retrieve") and allowed(s, "extract") for s in ("transcript", "audio")

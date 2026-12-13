@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
+from . import video_analysis
 from .evidence import displayable
 from .models import Candidate, CardReview, ScoringProfile
 from .review import correct, decide, sources
@@ -147,6 +148,19 @@ def card(request, pk):
             request, "pilot/stale_review.html", {"current": candidate.assessment_id}, status=409
         )
     result = project(assessment.result)
+    run = candidate.brief.runs.filter(revision=candidate.brief.revision).first()
+    rechecking = bool(run and run.video_recheck_id == pk)
+    can_recheck = bool(
+        run
+        and run.status == "complete"
+        and run.stage == "awaiting_review"
+        and run.cutoff == assessment.cutoff
+        and "insufficient_sponsorship_coverage" in result.get("reasons", [])
+        and "corrected_from" not in result
+        and not assessment.reviews.exists()
+        and not hasattr(candidate.brief, "delivery")
+        and video_analysis.enabled()
+    )
     proposal = result.get("proposal", {})
     fit = proposal.get("fit") or {}
     proposal.setdefault("name", "")
@@ -173,6 +187,17 @@ def card(request, pk):
         try:
             if not displayable(assessment.result) or hasattr(candidate.brief, "delivery"):
                 raise ValueError("This assessment is unavailable for a new decision.")
+            if request.POST.get("action") == "video_recheck":
+                if not can_recheck or not candidate.brief.runs.filter(
+                    pk=run.pk, status="complete", stage="awaiting_review", video_recheck=None
+                ).update(
+                    status="queued",
+                    stage="evidence",
+                    video_recheck=assessment,
+                    updated_at=timezone.now(),
+                ):
+                    raise ValueError("This review cannot be queued again.")
+                return redirect("review-card", pk=pk)
             if request.POST.get("action") == "abstain":
                 reason = request.POST.get("reason", "").strip()
                 if not reason:
@@ -213,6 +238,8 @@ def card(request, pk):
         {
             "candidate": candidate,
             "assessment": assessment,
+            "can_recheck": can_recheck,
+            "rechecking": rechecking,
             "proposal": proposal,
             "labels": ("weak", "moderate", "strong"),
             "profiles": ScoringProfile.objects.filter(frozen=True).order_by("-pk"),

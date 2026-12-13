@@ -12,12 +12,12 @@
     {% if progress.summary %}
       <p>{{ progress.summary.cleared }} cleared automated checks. A reviewer must verify evidence and a public business contact before publication.</p>
       {% if progress.summary.reach %}<p>{{ progress.summary.reach }} need format or reach verification.</p>{% endif %}
-      {% if progress.summary.coverage %}<p>{{ progress.summary.coverage }} need more sponsorship evidence. Review spoken disclosures manually or supply authorized captions.</p>{% endif %}
+      {% if progress.summary.coverage %}<p>{{ progress.summary.coverage }} need more sponsorship evidence. Open a creator’s review to check spoken disclosures or request a Gemini video recheck when available.</p>{% endif %}
       {% if progress.summary.inventory %}<p>{{ progress.summary.inventory }} have incomplete upload histories.</p>{% endif %}
       {% if user.is_staff %}<p><a href="{% url 'review-queue' %}">Review creator evidence</a></p>{% endif %}
     {% endif %}
     {% if progress.more %}
-      <p>The remaining search results are saved. Each additional batch uses provider requests to screen up to 10 more creators.</p>
+      <p>The remaining search results are saved. Each additional batch uses provider requests to screen up to 10 more creators. When Gemini video checks are enabled, each creator may require up to 50 sampled videos. API charges may apply.</p>
       <form method="post">{% csrf_token %}<button name="action" value="more">Collect next batch</button></form>
     {% endif %}
   {% endif %}

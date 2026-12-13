@@ -50,13 +50,14 @@ class GeminiFlash:
         )
         return self.structured(system, packet, schema, strict_version=strict_version)
 
-    def structured(self, system, packet, schema, *, strict_version=False):
+    def structured(self, system, packet, schema, *, strict_version=False, video=None):
         """Request a JSON object under the caller's prompt and output schema."""
+        parts = [{"text": json.dumps(packet, ensure_ascii=False)}]
+        if video:
+            parts.insert(0, video)
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [
-                {"role": "user", "parts": [{"text": json.dumps(packet, ensure_ascii=False)}]}
-            ],
+            "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
                 "responseMimeType": "application/json",
                 "responseJsonSchema": schema,
@@ -70,9 +71,14 @@ class GeminiFlash:
         raw = {}
         try:
             reserve_read("gemini")
-            with urllib.request.urlopen(request, timeout=45) as response:
+            with urllib.request.urlopen(request, timeout=100 if video else 45) as response:
                 raw = json.load(response)
             record_response("gemini", raw)
+            if video and not any(
+                item.get("modality") == "VIDEO" and item.get("tokenCount", 0) > 0
+                for item in raw.get("usageMetadata", {}).get("promptTokensDetails", [])
+            ):
+                raise UnsupportedJudgment("missing_video_input")
             if strict_version and not raw.get("modelVersion"):
                 raise ExtractionError("Gemini response has no modelVersion")
             candidate = raw["candidates"][0]
@@ -85,6 +91,8 @@ class GeminiFlash:
             if not isinstance(judgment, dict):
                 raise UnsupportedJudgment("invalid_generation")
         except HTTPError as exc:
+            if video and exc.code in (400, 404, 413, 422):
+                raise UnsupportedJudgment("video_unavailable") from None
             if exc.code == 429:
                 raise ExtractionError("quota_deferred", retry_after(exc.headers)) from None
             if exc.code in (401, 403):
@@ -108,6 +116,7 @@ class GeminiFlash:
                 return {"model": raw["modelVersion"], "abstention": str(exc)}
             raise
         return {
+            **({"tokens": raw["usageMetadata"].get("totalTokenCount")} if video else {}),
             "judgment": judgment,
             "model": raw.get("modelVersion") or self.model,
             "prompt_version": PROMPT_VERSION,

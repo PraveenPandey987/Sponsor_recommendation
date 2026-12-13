@@ -2,6 +2,11 @@
 <a href="{% url 'review-queue' %}">Review queue</a><h1>{{ proposal.name|default:candidate.channel_id }}</h1><p>{{ candidate.brief.brand }} · Assessment {{ assessment.pk }}</p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if result.unavailable %}<p>Source evidence unavailable.</p>{% else %}
+{% if can_recheck %}
+<form method="post" class="panel">{% csrf_token %}
+<p>Check this creator’s {{ result.coverage.sampled }} sampled videos. Gemini uses SponsorBlock clips when available and scans whole videos without markers. API charges may apply.</p>
+<button name="action" value="video_recheck">Recheck with Gemini</button></form>
+{% elif rechecking %}<p role="status">Video recheck requested. See campaign progress and reopen the current review when it finishes.</p>{% endif %}
 <p>{{ candidate.brief.details.product }} · {{ candidate.brief.details.boundary }}</p>
 {% for video in proposal.inventory.uploads %}<details><summary>{{ video.video_id }} · {{ video.published_on }} · {{ video.format }}</summary>
 <a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}">Review video</a>
@@ -9,6 +14,18 @@
 {% for c in video.comments %}<p>{{ c.id }} · {{ c.text }} · Buying intent {{ c.buying_intent|yesno:"yes,no,unknown" }}</p>{% endfor %}</details>{% endfor %}
 <details><summary>Abstain from a decision</summary><form method="post">{% csrf_token %}<label>Reason<input name="reason" required></label><button name="action" value="abstain">Record abstention</button></form></details>
 {% for hold in proposal.holds %}<p class="panel">{{ hold.video_id }} · {{ hold.reason }}</p>{% endfor %}
+{% for video in proposal.videos %}{% for check in video.video_checks %}
+<section class="panel">
+<h3>Gemini speech review · {{ check.language }}</h3>
+<p><a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}&amp;t={{ check.start|stringformat:'d' }}s" target="_blank" rel="noopener">{{ video.video_id }} · {{ check.start }}–{{ check.end }} s</a>
+ · {% if check.full_video %}Whole video{% else %}SponsorBlock clip{% endif %} · {{ check.model }}</p>
+{% for claim in check.claims %}
+<p><a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}&amp;t={{ claim.timestamp|stringformat:'d' }}s" target="_blank" rel="noopener">Check proposed disclosure at {{ claim.timestamp }} s</a> · {{ claim.advertiser }} · {{ claim.product|default:"Product unresolved" }} · {{ claim.scope }}</p>
+<blockquote>{{ claim.quote }}</blockquote>
+{% empty %}<p>Gemini detected no spoken disclosure in this span.</p>{% endfor %}
+<small>Verify the audio and timing before approval. Correct any errors or abstain.</small>
+</section>
+{% endfor %}{% endfor %}
 {% for video in proposal.videos %}<details class="panel"><summary>Source material · {{ video.video_id }}</summary><p>{{ video.description }}</p>{% for cue in video.passages %}<p><a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}&amp;t={{ cue.start|floatformat:'0' }}s">{{ cue.start }}–{{ cue.end }} s</a> · {{ cue.language }} · {{ cue.text }}</p>{% endfor %}</details>{% endfor %}
 {% if result.bucket %}<form method="post" data-decision>{% csrf_token %}<input type="hidden" name="clock" value="{{ clock }}">
 <section class="panel grid"><label>Verified name<input required name="name" value="{{ values.name|default:proposal.name }}"></label><label>Verified handle<input required name="handle" value="{{ values.handle|default:proposal.handle }}"></label>

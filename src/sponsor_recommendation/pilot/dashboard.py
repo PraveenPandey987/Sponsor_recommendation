@@ -64,6 +64,8 @@ def _progress(brief, run):
         assessed = brief.candidates.exclude(assessment=None).count()
         reviewing = run.stage == "awaiting_review"
         label = "Awaiting review" if reviewing else "Collecting evidence"
+        if run.video_recheck_id:
+            label = "Rechecking video evidence"
         stale = (
             run.status == "running" and run.lease_until and run.lease_until <= timezone.now()
         ) or (run.status == "queued" and run.updated_at < timezone.now() - timedelta(minutes=3))
