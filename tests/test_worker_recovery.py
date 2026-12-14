@@ -49,6 +49,37 @@ def test_interrupted_step_returns_to_queue(running, monkeypatch):
     assert running.lease_token is None
 
 
+def test_quota_waits_do_not_use_transient_retries(running):
+    running.attempts = 2
+    running.save()
+    runs._failed(
+        runs.claim(), runs.RunFailure("quota_deferred", True, timezone.now() + timedelta(minutes=1))
+    )
+    running.refresh_from_db()
+    assert running.attempts == 2 and running.deferrals == 1
+    running.retry_at = timezone.now()
+    running.save()
+    runs._failed(runs.claim(), runs.RunFailure("transient", True))
+    running.refresh_from_db()
+    assert running.status == "deferred" and running.attempts == 3
+
+
+def test_new_model_evidence_resets_backoff_but_replay_does_not(running, settings):
+    from sponsor_recommendation.pilot.evidence import observe
+
+    settings.PILOT_SOURCE_POLICIES = {"gemini_video": {"uses": ["retrieve"], "ttl_days": 1}}
+    running.attempts = 3
+    running.save()
+    for expected in [1, 2]:
+        job = runs.claim()
+        observe(job.brief, "gemini_video", "one", {"status": "clear"}, locator="test")
+        runs._failed(job, runs.RunFailure("transient", True))
+        running.refresh_from_db()
+        assert running.status == "deferred" and running.attempts == expected
+        running.retry_at = timezone.now()
+        running.save()
+
+
 def test_review_batch_can_expand_without_losing_skipped_ids(running, owner_client, monkeypatch):
     first, second = [
         running.brief.candidates.create(channel_id=name) for name in ("first", "second")

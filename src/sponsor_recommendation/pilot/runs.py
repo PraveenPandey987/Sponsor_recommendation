@@ -226,7 +226,18 @@ def _failed(run, error):
     job = _locked(run)
     if not job:
         return
-    job.attempts += 1
+    # The claimed instance retains its start time, while the database lease is renewed
+    # during provider calls. Only newly saved judgments advance the retry checkpoint.
+    if (
+        job.attempts
+        and job.stage == "evidence"
+        and job.brief.observations.filter(
+            source__in=("gemini_video", "gemini"), observed_at__gt=run.updated_at
+        ).exists()
+    ):
+        job.attempts = 0
+    if error.kind == "transient":
+        job.attempts += 1
     job.failure_stage = job.stage
     job.error = error.kind
     job.retryable = error.retryable
