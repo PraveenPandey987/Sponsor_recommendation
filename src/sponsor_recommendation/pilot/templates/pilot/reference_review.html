@@ -1,0 +1,82 @@
+{% extends "pilot/base.html" %}
+{% block title %}Pilot examples · {{ brief.brand }}{% endblock %}
+{% block page_styles %}
+{% include "pilot/review_styles.html" %}
+<style>
+main{max-width:990px}
+.cal-top,.cal-actions,.cal-tabs,.cal-line,.cal-options{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.cal-top,.cal-actions,.cal-line{justify-content:space-between}.cal-top{margin-bottom:20px}.cal-top small{font-size:14px}
+progress{accent-color:var(--pine);width:125px;height:10px}
+.cal-tabs{margin:20px 0;gap:8px}
+.cal-tabs a,.cal-tabs span{border-radius:8px;background:white;color:var(--pine);min-width:36px;padding:7px;text-decoration:none;text-align:center;font-weight:600;border:1px solid var(--line)}
+.cal-tabs a[aria-current],.cal-tabs a:hover{background:var(--pine);color:white}
+.cal-tabs span{background:#e0f3e9;border-color:#c2e1d2}
+.cal-card{padding:clamp(16px,3vw,28px)}
+.cal-card h2{font-size:19px;line-height:1.35;margin:16px 0 10px}
+.cal-card blockquote{margin:16px 0;padding:19px;background:var(--wash);border-left:3px solid var(--pine);white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;max-height:320px;overflow:auto}
+.cal-card legend{font-size:16px;font-weight:650;margin-bottom:10px;padding:0}
+.cal-options label{font-size:14px;display:flex;align-items:center;gap:8px;padding:11px 14px;border:1px solid #cad9d2;border-radius:9px;cursor:pointer}
+.cal-options label:has(input:checked){background:#e6f4ee;border-color:var(--pine)}
+.cal-options input[type=radio]{width:16px;height:16px;margin:0;accent-color:var(--pine);padding:0}
+.cal-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:22px}
+.cal-fields label{font-size:14px}.cal-fields select{padding:10px}
+.cal-actions{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.cal-tip{font-size:14px;color:var(--soft);margin:12px 0}
+@media(max-width:700px){.cal-fields{grid-template-columns:1fr;gap:6px}.cal-tabs{gap:5px}.cal-options{display:grid;gap:6px}.cal-actions button{width:100%}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="cal-top">
+  <a href="{% url 'review-queue' %}" class="inline">{% include 'pilot/review_icon.html' with icon="back" %} Review queue</a>
+  {% if total %}<div class="cal-line"><small>{{ done }} of {{ total }} reviewed</small><progress aria-label="Examples reviewed" value="{{ done }}" max="{{ total }}"></progress></div>{% endif %}
+</div>
+<h1>Pilot examples</h1>
+<p class="sub">{{ brief.brand }} · {{ brief.details.product|default:brief.niche }}</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+{% if row %}
+<div class="cal-tabs" role="group" aria-label="Choose an example">
+  {% for id,name,saved in items %}
+  {% if saved %}<span title="{{ name }} reviewed" aria-label="Example {{ forloop.counter }} reviewed">✓</span>
+  {% else %}<a href="?item={{ id }}" aria-label="{{ name }} example {{ forloop.counter }}" {% if id == row.pk %}aria-current="step"{% endif %}>{{ forloop.counter }}</a>{% endif %}
+  {% endfor %}
+</div>
+<section class="sheet cal-card">
+  <div class="cal-line">
+    <span class="badge ready">{{ position }} / {{ total }} · {{ task_name }}</span>
+    <a class="inline" href="{{ url }}" target="_blank" rel="noopener">{% if row.task == "intent" %}Open original comment{% else %}Open video{% endif %} {% include 'pilot/review_icon.html' with icon="link" %}</a>
+  </div>
+  <h2>{{ question }}</h2>
+  <p class="cal-tip">{% if row.task == "intent" %}Look for a question about buying, price, availability or suitability. Exclude unrelated purchases, general praise and requests for a diagnosis.{% elif row.task == "sponsorship" %}Judge only the description below. Choose Unclear if you cannot tell whether a promotion was paid.{% else %}Consider the buyer and the problem, even if the title never mentions the product.{% endif %}</p>
+  {% if row.task != "sponsorship" %}<small><b>Buyer</b> · {{ brief.details.buyer }} &nbsp; <b>Problem</b> · {{ brief.details.problem }}</small>{% endif %}
+  <blockquote tabindex="0" dir="auto">{{ excerpt }}</blockquote>
+  <small>{{ video.published_on }}{% if row.task != "fit" %} · {{ video.title }}{% endif %}</small>
+  <form method="post">{% csrf_token %}<input name="clock" type="hidden" value="{{ clock }}">
+    <fieldset style="margin-top:20px"><legend>Your judgment</legend>
+      <div class="cal-options">{% for key,text in choices %}<label><input type="radio" required name="truth" value="{{ key }}">{{ text }}</label>{% endfor %}</div>
+    </fieldset>
+    <div class="cal-fields">
+      <label>Main language of text<select name="language" required><option value="">Choose language</option>
+        <option value="hi">Hindi / Roman Hindi</option><option value="en">English</option><option value="bn">Bengali</option><option value="ta">Tamil</option><option value="te">Telugu</option><option value="mr">Marathi</option><option value="kn">Kannada</option><option value="gu">Gujarati</option><option value="pa">Punjabi</option><option value="ml">Malayalam</option>
+      </select></label>
+      <label>Switches languages?<select name="code_switching" required><option value="">Choose one</option><option value="yes">Yes, mixed</option><option value="no">No, one language</option></select></label>
+      <label>Video format
+        {% if known_format %}<select name="format"><option>{{ known_format }}</option></select>
+        {% else %}<select name="format" required><option value="">Check on YouTube</option><option>Long-form</option><option>Shorts</option></select>{% endif %}
+      </label>
+    </div>
+    {% if not known_format %}<small>Open the source to verify the format. If you’re unsure, skip this example for now.</small>{% endif %}
+    <div class="cal-actions">
+      {% if next_id %}<a href="?item={{ next_id }}">Skip for now</a>{% else %}<a href="{% url 'review-queue' %}">Finish later</a>{% endif %}
+      <button type="submit">Save and continue {% include 'pilot/review_icon.html' with icon="arrow" %}</button>
+    </div>
+  </form>
+</section>
+<p class="cal-tip">Each save records your answer, account and time spent on this example. Saved answers are final. You can return later to finish the rest.</p>
+{% elif total %}
+<section class="sheet cal-card"><h2>All {{ done }} examples reviewed</h2>
+<p>Your decisions are saved. The pilot lead still needs to verify coverage, permissions and scoring before release.</p></section>
+{% else %}
+<section class="sheet cal-card"><h2>No examples available</h2><p>Only examples from this approved campaign with active source permissions can appear here.</p></section>
+{% endif %}
+<p class="cal-tip">These examples stay local. Reviewing them won’t call Gemini, change a shortlist or approve the pilot.</p>
+{% endblock %}

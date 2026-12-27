@@ -174,6 +174,11 @@ def remove_observations(brief_id, keys):
     if not removed:
         return
     active.filter(pk__in=removed).update(payload=None, removed_at=timezone.now())
+    from django.db.models import Q
+
+    from .models import ReferenceExample
+
+    ReferenceExample.objects.filter(Q(source_id__in=removed) | Q(video_id__in=removed)).delete()
     # Keep the original attribution records while removing materialized source content.
     for assessment in Qualification.objects.select_for_update().filter(
         candidate__brief_id=brief_id

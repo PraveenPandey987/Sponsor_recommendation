@@ -4,6 +4,7 @@ from datetime import datetime
 from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.db import transaction
+from django.db.models import F
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from . import video_analysis
 from .evidence import displayable
 from .intent import video_comments
-from .models import Candidate, CardReview, ScoringProfile
+from .models import Brief, Candidate, CardReview, ScoringProfile
 from .review import correct, decide, sources, watch
 from .review_display import can_label, evidence_rows, summary
 from .review_views import _assessment
@@ -57,10 +58,26 @@ def queue(request):
     order = ["ready", "comments", "sponsors", "other", "reach", "done"]
     rows.sort(key=lambda row: order.index(row["info"]["kind"]))
     filters = {row["info"]["kind"]: row["info"]["status"] for row in rows}
+    calibration = (
+        Brief.objects.filter(
+            approved=True,
+            observations__referenceexample__brief_revision=F("revision"),
+            observations__removed_at=None,
+            observations__expires_at__gt=timezone.now(),
+        ).distinct()
+        if request.user.is_staff
+        else []
+    )
     return render(
         request,
         "pilot/review_queue.html",
-        {"rows": rows, "completed": completed, "counts": counts, "filters": filters},
+        {
+            "rows": rows,
+            "completed": completed,
+            "counts": counts,
+            "filters": filters,
+            "calibration": calibration,
+        },
     )
 
 

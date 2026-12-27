@@ -2,7 +2,9 @@
 {% block title %}Review queue{% endblock %}
 {% block page_styles %}{% include "pilot/review_styles.html" %}{% endblock %}
 {% block content %}
-<h1>Review queue</h1>
+<div class="row"><h1>Review queue</h1>
+{% for brief in calibration %}<a class="button secondary" href="{% url 'reference-review' brief.pk %}">Pilot examples · {{ brief.brand }}</a>{% endfor %}
+</div>
 <p class="sub">Choose a creator to check the evidence for their campaign.</p>
 <div class="line-tabs">
   <a href="{% url 'review-queue' %}" {% if not completed %}aria-current="page"{% endif %}>Pending <span>{{ counts.pending }}</span></a>

@@ -249,3 +249,28 @@ class SourceObservation(models.Model):
 
     def read(self, use="display"):
         return self.payload if self.permits(use) else None
+
+
+class ReferenceExample(models.Model):
+    """A pointer to an original source and a blind human judgment. Never copy source text."""
+
+    source = models.ForeignKey(SourceObservation, on_delete=models.CASCADE)
+    video = models.ForeignKey(SourceObservation, related_name="+", on_delete=models.CASCADE)
+    brief_revision = models.PositiveIntegerField()
+    selector = models.CharField(max_length=255)
+    task = models.CharField(max_length=20)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    truth = models.CharField(max_length=20, blank=True)
+    language = models.CharField(max_length=32, blank=True)
+    format = models.CharField(max_length=16, blank=True)
+    code_switching = models.BooleanField(null=True)
+    seconds = models.PositiveIntegerField(default=0)
+    recorded_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source", "brief_revision", "task", "selector"],
+                name="unique_pilot_example",
+            )
+        ]

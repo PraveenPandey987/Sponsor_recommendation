@@ -2,6 +2,25 @@
 
 The pilot lead uses a small, approved set of real examples to decide whether a frozen scoring profile is ready. A sample produces extractor measurements. Release requires a human decision and a successful rerank. The repository’s numerical examples are test fixtures. The lead supplies the real fit, count and rate anchors.
 
+## Collect human answers locally
+
+Use the staff **Pilot examples** link in the review queue. The page presents one original comment, title or description at a time, without displaying any model predictions. The reviewer chooses a judgment, the primary language, whether the speaker or writer switches languages, and the video format. Open the original video to confirm an unknown format. Skip uncertain cases and return later. The **Unclear** choice means the disclosure itself is ambiguous.
+
+Saving records the signed-in account and elapsed seconds since opening that example, rounded to a minimum of one second. Reopen the example if you take a break. The form expires after two hours. Saved judgments are final and separate from creator qualification, outreach and release approval.
+
+To prepare a set, use the approved brief ID and existing source observation IDs. Each argument names a task, observation and selector. For a comment, use its original comment ID on the comments observation. For the other two tasks use the video observation. The following IDs are illustrative.
+
+```sh
+python manage.py pilot_examples 7 --add fit:84:title --add sponsorship:85:description --add intent:93:COMMENT_ID
+python manage.py pilot_examples 7
+```
+
+The second command reports coverage gaps, earliest expiry, export permission and the number of qualified creators with exportable evidence. Neither command contacts providers. The queue pins the original observations and brief revision. Repeating the selection preserves existing answers. Expired or withdrawn observations become unavailable, and the evidence purge removes their linked examples.
+
+Once the lead has approved use and export of these records, the operator can populate the manifest’s `cases` from `reviewed_cases(brief)` in `sponsor_recommendation.pilot.reference_review`. This requires permission on both the saved source and current policy. Every linked case is checked against the original human answer on sample, replay and freeze. A verified format can resolve an unknown format for this evaluation only. It does not change a creator’s reach or rewrite the source. If permission was absent when the observations were collected, arrange a permitted collection and fresh reviews. Never edit historical permission records to enable release.
+
+The first set may leave gaps. Select additional examples as needed for the required languages, niches, disclosure outcomes and fit labels. At least three distinct qualified reference creators are needed for the three fit strengths, plus a fourth qualified creator for the stability check. The operator still needs the human-selected scales, source approval record and lead decision described below.
+
 ## Prepare the reference set
 
 1. Select the campaign niches and regional languages before looking at model results. Include Long-form and Shorts, a code-switched example, positive, negative and ambiguous paid disclosures, relevant and off-topic buying comments, and weak, moderate and strong fit examples. Record the buyer, problem and activity for each profile example. Reserve one additional qualified creator to challenge the ranking order.

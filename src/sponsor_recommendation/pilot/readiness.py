@@ -157,11 +157,18 @@ def sample_input(case, permission):
         .order_by("-pk")
         .first()
     )
+    if "reference_id" in case:
+        from .reference_review import check_reference
+
+        check_reference(case, video)
     require(
         video
         and video.permits("derive")
         and video.permits("export")
-        and video.payload["format"] == case["format"],
+        and (
+            video.payload["format"] == case["format"]
+            or (video.payload["format"] == "unknown" and "reference_id" in case)
+        ),
         f"Missing matching observed video format for {case['id']}.",
     )
     citation = {
