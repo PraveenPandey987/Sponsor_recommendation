@@ -4,7 +4,9 @@ Run `python manage.py migrate` after updating the app. An existing administrator
 
 ## Joining the pilot
 
-Open **Sign up** from the sign-in page, choose a role and enter a username, recovery email and password. Sign in with your username.
+Open **Sign up**, choose a role and enter a username and recovery email. Select **Send verification code**. In the same browser enter the eight-digit code from your inbox, choose a password and select **Create account**. Only then is an account or lead request created. Sign in with your username.
+
+Codes expire after 10 minutes. There are five attempts per code. Wait one minute to request another code, then use the newest email. Delivery and retry limits use the app cache. Configure a shared cache before using multiple server processes.
 
 | Choice | Available immediately | After administrator approval |
 | --- | --- | --- |
@@ -16,14 +18,16 @@ An owner can use **Account → Request lead access**. A lead can use **Account �
 
 ## Approving a lead
 
-An administrator signs in and opens **Account → Lead requests**. Confirm the applicant’s username and identity through an independent channel. Email addresses are self-reported. Choose **Approve lead** or **Decline**. Approval grants staff access across the pilot. Only superusers can decide requests. Applicants can see the result in Account. A declined request requires administrator follow-up.
+An administrator signs in and opens **Account → Lead requests**. Confirm the applicant’s identity through an independent channel. Email verification establishes inbox access only. Choose **Approve lead** or **Decline**. Approval grants staff access across the pilot. Only superusers can decide requests. Applicants can see the result in Account. A declined request requires administrator follow-up.
 
 ## Recovery
 
-Use **Account** to add or update a recovery email using the current password. **Change password** keeps the current session signed in. **Forgot password?** on the sign-in page requests a one-use link valid for one hour. Users without an email who have lost access need help from the local administrator.
+Users without a recovery email see a reminder after signing in. Follow it to **Account → Sign-in and recovery**. Enter the address and your current password, then confirm the emailed code. The existing address stays in place until verification succeeds. Addresses saved before verification was introduced remain available for resets and are marked unverified until confirmed.
 
-When `EMAIL_HOST` is empty, reset messages are local files. On Windows open `%LOCALAPPDATA%\Shortlist\mail`. The fallback on other systems is `~/.local/share/Shortlist/mail`. Treat each link as private and delete the message after use. The operator should confirm the requester’s identity first.
+**Change password** keeps the current session signed in. **Forgot password?** requests a one-use link valid for one hour. Someone who forgot their password and never saved an address needs help from the local administrator. After confirming the person's identity, the operator can run `python manage.py changepassword USERNAME` in the project environment. The user should then sign in, set their own password and verify a recovery address.
+
+When `EMAIL_HOST` is empty, new registrations and address changes pause because local files cannot prove inbox access. Existing password reset messages are local files. On Windows open `%LOCALAPPDATA%\Shortlist\mail`. The fallback on other systems is `~/.local/share/Shortlist/mail`. Treat each link as private and delete the message after use. The operator should confirm the requester’s identity first.
 
 For inbox delivery set `EMAIL_HOST`, `EMAIL_PORT` (default 587), `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` and `DEFAULT_FROM_EMAIL` in the ignored `.env` and restart the web server. Use a provider that supports STARTTLS and a stable `DJANGO_SECRET_KEY`. A link created on localhost opens on the machine running the app.
 
-Keep this pilot on a trusted local machine. Signup opens owner access immediately, including discovery that can consume provider quota. Before opening registration to the public, restrict enrollment or add email verification and usage controls, apply request limits and configure a reachable HTTPS origin.
+Keep this pilot on a trusted local machine. Verified owners can start discovery that consumes provider quota. Before opening registration to the public, restrict enrollment, apply request and usage limits and configure a reachable HTTPS origin.

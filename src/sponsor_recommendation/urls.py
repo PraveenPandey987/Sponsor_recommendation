@@ -22,6 +22,7 @@ urlpatterns = [
     ),
     path("accounts/", include("django.contrib.auth.urls")),
     path("accounts/signup/", accounts.signup, name="signup"),
+    path("accounts/verify-email/", accounts.verify_email, name="verify-email"),
     path("accounts/profile/", accounts.account, name="account"),
     path("accounts/requests/<int:pk>/", accounts.decide, name="decide-access"),
     path("", include("sponsor_recommendation.pilot.run_urls")),

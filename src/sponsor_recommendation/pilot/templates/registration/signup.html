@@ -4,6 +4,9 @@
 {% block back %}{% include "registration/back_login.html" %}{% endblock %}
 {% block auth %}
 <h1>Create your account</h1>
+{% if has_code %}<p><a href="{% url 'verify-email' %}">Return to the code I requested</a></p>{% endif %}
+<p>Verify your recovery email before setting a password. You’ll use this address if you forget your password.</p>
+{% if local_mail and not form.non_field_errors %}<p role="status" class="mail-note">Registration needs outgoing email. Ask the administrator to configure email delivery.</p>{% endif %}
 <form method="post">
   {% csrf_token %}{{ form.non_field_errors }}
   <fieldset>
@@ -13,7 +16,7 @@
       <label>{{ option.tag }}<span>{{ option.choice_label }}
         <small>{% if option.data.value == "owner" %}Create campaigns and contact creators on your shortlist.
         {% elif option.data.value == "lead" %}Review evidence and publish shortlists across the pilot after approval.
-        {% else %}Start as an owner now. An administrator approves lead access separately.{% endif %}</small>
+        {% else %}Start as an owner after verification. An administrator approves lead access separately.{% endif %}</small>
       </span></label>
       {% endfor %}
     </div>{{ form.role.errors }}
@@ -22,10 +25,6 @@
     <div class="field">{{ form.username.label_tag }}{{ form.username }}{{ form.username.errors }}</div>
     <div class="field">{{ form.email.label_tag }}{{ form.email }}{{ form.email.errors }}</div>
   </div>
-  <div class="field">{{ form.password1.label_tag }}{{ form.password1 }}{{ form.password1.errors }}
-    <div class="helptext" id="id_password1_helptext">{{ form.password1.help_text }}</div>
-  </div>
-  <div class="field"><label for="{{ form.password2.id_for_label }}">Confirm password</label>{{ form.password2 }}{{ form.password2.errors }}</div>
-  <button>Create account</button>
+  <div class="field"><button {% if local_mail %}disabled{% endif %}>Send verification code</button></div>
 </form>
 {% endblock %}

@@ -67,6 +67,10 @@ fieldset{border:none;min-width:0;margin:0;padding:0}
 .roles label:has(:checked){background:#eff8f3;border-color:var(--pine)}
 .roles input[type=radio]{width:16px;height:16px;flex:none;accent-color:var(--pine)}
 .account{max-width:760px;margin:auto}
+.mail-note{background:#fff6df;color:#644815;border:1px solid #e8d7ab;border-radius:10px;padding:12px 16px;margin:0 0 18px;font-size:14px}
+.mail-note a{font-weight:600}
+.auth .resend{margin-top:10px}
+.auth input[name=code]{font-variant-numeric:tabular-nums;letter-spacing:.2em;font-size:18px}
 .account details summary{margin-bottom:12px}
 .account .row+.row{border-top:1px solid var(--line)}
 .account .row{gap:8px;padding:12px 0}
@@ -111,4 +115,8 @@ article a{word-break:break-word}
 {% if user.is_staff %}<a href="/portal/report/">Pilot report</a>{% endif %}
 <a href="{% url 'account' %}">Account</a>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>{% endif %}
-</nav></header><main>{% block content %}{% endblock %}</main></body></html>
+</nav></header><main>
+{% if user.is_authenticated and not user.email %}
+<aside class="mail-note" aria-label="Account recovery"><a href="{% url 'account' %}#recovery">Add a recovery email</a> so you can reset your password if you forget it.</aside>
+{% endif %}
+{% block content %}{% endblock %}</main></body></html>

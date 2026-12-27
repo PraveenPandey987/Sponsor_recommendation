@@ -2,6 +2,8 @@ import re
 
 import pytest
 from django.contrib.auth.models import User
+from django.core import mail
+from django.core.cache import cache
 from django.test import Client
 from playwright.sync_api import expect, sync_playwright
 
@@ -11,19 +13,124 @@ PASSWORD = "Long-test-pass-67!"
 ACCOUNT = "/accounts/profile/"
 SIGNUP = "/accounts/signup/"
 RESET = "/accounts/password_reset/"
+VERIFY = "/accounts/verify-email/"
+
+
+@pytest.fixture(autouse=True)
+def test_inbox(settings):
+    settings.LOCAL_MAIL = False
+    cache.clear()
+
+
+def code():
+    return re.search(r"\b[0-9]{8}\b", mail.outbox[-1].body)[0]
+
+
+def complete(client, value):
+    return client.post(
+        VERIFY, {"code": value, "new_password1": PASSWORD, "new_password2": PASSWORD}
+    )
 
 
 def register(client, role="owner", **extra):
     fields = dict(
         username="alex",
         email="alex@example.com",
-        password1=PASSWORD,
-        password2=PASSWORD,
         role=role,
     )
     response = client.post(SIGNUP, fields | extra)
-    assert response.status_code == 302
+    assert response.status_code == 302 and response.url == VERIFY
+    assert not User.objects.filter(username="alex").exists()
+    assert mail.outbox[-1].to == ["alex@example.com"]
+    assert complete(client, code()).status_code == 302
+    mail.outbox.clear()
     return User.objects.get(username="alex")
+
+
+def test_inbox_required_for_registration(client, settings):
+    data = dict(username="alex", email="alex@example.com", role="both")
+    settings.LOCAL_MAIL = True
+    assert client.post(SIGNUP, data).context["form"].errors
+    assert not mail.outbox and not User.objects.exists()
+    settings.LOCAL_MAIL = False
+    assert client.post(SIGNUP, data).url == VERIFY
+    correct = code()
+    assert complete(Client(), correct).status_code == 302
+    assert complete(client, "00000000" if correct != "00000000" else "11111111").status_code == 200
+    assert not User.objects.exists()
+    assert client.get("/portal/").status_code == 302
+    assert (
+        client.post(
+            VERIFY, {"code": correct, "new_password1": "a", "new_password2": "a"}
+        ).status_code
+        == 200
+    )
+    assert not User.objects.exists()
+    assert complete(client, correct).url == ACCOUNT
+    user = User.objects.get()
+    assert user.pilotaccess.verified_email == user.email == data["email"]
+    assert user.pilotaccess.requested_at and not user.is_staff
+    assert client.get(VERIFY).status_code == 302
+
+
+def test_failed_email_delivery_leaves_no_account_or_valid_code(client, monkeypatch):
+    def unavailable(*args):
+        raise OSError("Delivery failed")
+
+    monkeypatch.setattr("sponsor_recommendation.pilot.verification.send_mail", unavailable)
+    response = client.post(SIGNUP, dict(username="alex", email="alex@example.com", role="lead"))
+    assert response.context["form"].non_field_errors()
+    assert client.get(VERIFY).url == SIGNUP
+    assert not User.objects.exists()
+
+
+def test_resend_expiry_and_attempt_limit(client, settings, monkeypatch):
+    values = iter([12345678, 98765432, 12344321])
+    monkeypatch.setattr(
+        "sponsor_recommendation.pilot.verification.secrets.randbelow", lambda n: next(values)
+    )
+    data = dict(username="alex", email="alex@example.com", role="owner")
+    assert client.post(SIGNUP, data).url == VERIFY
+    old = code()
+    assert client.get(SIGNUP).context["has_code"]
+    client.post(VERIFY, {"action": "resend"})
+    assert len(mail.outbox) == 1
+    cache.clear()
+    client.post(VERIFY, {"action": "resend"})
+    assert len(mail.outbox) == 2
+    complete(client, old)
+    assert not User.objects.exists()
+    for _ in range(5):
+        complete(client, "12345678" if code() != "12345678" else "11111111")
+    complete(client, code())
+    assert not User.objects.exists()
+    cache.clear()
+    settings.EMAIL_CODE_TIMEOUT = -1
+    client.post(SIGNUP, data)
+    complete(client, code())
+    assert not User.objects.exists()
+
+
+def test_sign_in_prompt_and_change_preserves_verified_address(client):
+    user = User.objects.create_user("legacy", password=PASSWORD)
+    response = client.post(
+        "/accounts/login/", {"username": "legacy", "password": PASSWORD}, follow=True
+    )
+    assert b"Add a recovery email" in response.content
+    for email in ["first@example.com", "next@example.com"]:
+        old_email = user.email
+        assert (
+            client.post(ACCOUNT, {"action": "email", "email": email, "password": PASSWORD}).url
+            == VERIFY
+        )
+        user.refresh_from_db()
+        assert user.email == old_email
+        assert client.post(VERIFY, {"code": code()}).url == ACCOUNT
+        user.refresh_from_db()
+        assert user.email == email
+        assert client.post(VERIFY, {"code": code()}).url == ACCOUNT
+        assert b"Add a recovery email" not in client.get("/portal/").content
+    assert b"Verified" in client.get(ACCOUNT).content
 
 
 def test_owner_signup_and_upgrade(client):
@@ -84,6 +191,7 @@ def test_validation_and_recovery_for_existing_accounts(client):
     legacy.refresh_from_db()
     assert not legacy.email
     client.post(ACCOUNT, data | {"password": PASSWORD})
+    assert client.post(VERIFY, {"code": code()}).url == ACCOUNT
     legacy.refresh_from_db()
     assert legacy.email == "owner@example.com"
     client.logout()
@@ -91,7 +199,7 @@ def test_validation_and_recovery_for_existing_accounts(client):
     for changes in [
         {"email": "Owner@example.com"},
         {"email": "new@example.com", "role": "admin"},
-        {"email": "new@example.com", "password1": "a", "password2": "a"},
+        {"email": ""},
     ]:
         assert client.post(SIGNUP, fields | changes).context["form"].errors
     assert User.objects.count() == 1
@@ -146,8 +254,11 @@ def test_mobile_signup_and_back_links(live_server):
         page.get_by_role("link", name="Sign up").click()
         page.get_by_label("Username").fill("mobile")
         page.get_by_label("Email").fill("mobile@example.com")
-        page.locator("[name=password1]").fill(PASSWORD)
-        page.locator("[name=password2]").fill(PASSWORD)
+        page.get_by_role("button", name="Send verification code").click()
+        expect(page.get_by_role("heading", name="Verify your email")).to_be_visible()
+        page.locator("[name=code]").fill(code())
+        page.locator("[name=new_password1]").fill(PASSWORD)
+        page.locator("[name=new_password2]").fill(PASSWORD)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("button", name="Create account").click()
         page.get_by_role("link", name="New brief").click()

@@ -9,12 +9,19 @@ class PilotAccess(models.Model):
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     owner = models.BooleanField(default=True)
+    verified_email = models.EmailField(null=True)
+
     requested_at = models.DateTimeField(null=True)
     decided_at = models.DateTimeField(null=True)
     decided_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, related_name="+", null=True, on_delete=models.SET_NULL
     )
     approved = models.BooleanField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(Lower("verified_email"), name="unique_verified_recovery_email"),
+        ]
 
     @classmethod
     def can_own(cls, user):

@@ -1,9 +1,10 @@
 """Pilot accounts. Only an administrator can grant access across campaigns."""
 
 from django import forms
+from django.conf import settings
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import SetPasswordForm, UsernameField
 from django.contrib.auth.models import User
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
@@ -14,6 +15,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
+from . import verification
 from .models import PilotAccess
 
 
@@ -22,8 +24,8 @@ def unused_email(value):
         raise forms.ValidationError("This email is already registered. Try signing in.")
 
 
-class SignupForm(UserCreationForm):
-    email = forms.EmailField(max_length=254, validators=[unused_email])
+class SignupForm(forms.ModelForm):
+    email = forms.EmailField(label="Recovery email", max_length=254, validators=[unused_email])
     role = forms.ChoiceField(
         label="How will you use Shortlist?",
         choices=[("owner", "Campaign owner"), ("lead", "Pilot lead"), ("both", "Both roles")],
@@ -31,26 +33,22 @@ class SignupForm(UserCreationForm):
         widget=forms.RadioSelect,
     )
 
-    class Meta(UserCreationForm.Meta):
+    class Meta:
+        model = User
         fields = ("username", "email")
+        field_classes = {"username": UsernameField}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["username"].help_text = ""
-        self.fields["password2"].help_text = ""
         self.fields["username"].widget.attrs["autocomplete"] = "username"
         self.fields["email"].widget.attrs["autocomplete"] = "email"
 
-    @transaction.atomic
-    def register(self):
-        user = self.save()
-        role = self.cleaned_data["role"]
-        PilotAccess.objects.create(
-            user=user,
-            owner=role != "lead",
-            requested_at=timezone.now() if role != "owner" else None,
-        )
-        return user
+    def clean_username(self):
+        name = self.cleaned_data["username"]
+        if User.objects.filter(username__iexact=name).exists():
+            raise forms.ValidationError("This username is already in use.")
+        return name
 
 
 class RecoveryEmailForm(forms.Form):
@@ -79,16 +77,96 @@ class RecoveryEmailForm(forms.Form):
 def signup(request):
     if request.user.is_authenticated:
         return redirect("account")
-    form = SignupForm(request.POST if request.method == "POST" else None)
+    pending = verification.current(request)
+    form = SignupForm(
+        request.POST if request.method == "POST" else None,
+        initial=pending["details"] if pending else None,
+    )
     if form.is_valid():
         try:
-            user = form.register()
-        except IntegrityError:
-            form.add_error(None, "This account already exists. Try signing in.")
+            verification.send(request, form.cleaned_data)
+        except verification.SendError as exc:
+            form.add_error(None, str(exc))
         else:
-            login(request, user)
-            return redirect("home" if form.cleaned_data["role"] == "owner" else "account")
-    return render(request, "registration/signup.html", {"form": form})
+            return redirect("verify-email")
+    return render(
+        request,
+        "registration/signup.html",
+        {"form": form, "local_mail": settings.LOCAL_MAIL, "has_code": bool(pending)},
+    )
+
+
+@transaction.atomic
+def _complete_verification(request, details, password_form):
+    email = details["email"]
+    if password_form is not None:
+        signup = SignupForm(details)
+        if not signup.is_valid():
+            raise forms.ValidationError("Username or email already in use. Please start again.")
+        user = password_form.save()
+        PilotAccess.objects.create(
+            user=user,
+            verified_email=email,
+            owner=details["role"] != "lead",
+            requested_at=timezone.now() if details["role"] != "owner" else None,
+        )
+        return user
+    user = User.objects.select_for_update().get(pk=request.user.pk)
+    if user.email != details["original"]:
+        raise forms.ValidationError("Your email changed. Please start again.")
+    if user.email.casefold() != email.casefold():
+        unused_email(email)
+    PilotAccess.objects.update_or_create(user=user, defaults={"verified_email": email})
+    user.email = email
+    user.save(update_fields=["email"])
+    return user
+
+
+@sensitive_post_parameters()
+@never_cache
+@require_http_methods(["GET", "POST"])
+def verify_email(request):
+    state = verification.current(request)
+    if not state:
+        return redirect("account" if request.user.is_authenticated else "signup")
+    details = state["details"]
+    post = request.method == "POST"
+    resend = post and request.POST.get("action") == "resend"
+    password_form = None
+    if not request.user.is_authenticated:
+        user = User(username=details["username"], email=details["email"])
+        password_form = SetPasswordForm(user, request.POST if post and not resend else None)
+    error = ""
+    if resend:
+        try:
+            verification.send(request, details)
+        except verification.SendError as exc:
+            error = str(exc)
+        else:
+            return redirect("verify-email")
+    elif post and (password_form is None or password_form.is_valid()):
+        error = verification.check(request, state, request.POST.get("code", ""))
+        if not error:
+            try:
+                user = _complete_verification(request, details, password_form)
+            except forms.ValidationError as exc:
+                error = exc.messages[0]
+            except IntegrityError:
+                error = "Username or email already in use. Please start again."
+            else:
+                del request.session[verification.SESSION_KEY]
+                if password_form is not None:
+                    login(request, user)
+                return redirect("home" if details.get("role") == "owner" else "account")
+    return render(
+        request,
+        "registration/verify_email.html",
+        {
+            "email": details["email"],
+            "form": password_form,
+            "error": error,
+        },
+    )
 
 
 @sensitive_post_parameters()
@@ -103,9 +181,14 @@ def account(request):
         if action == "email":
             form = RecoveryEmailForm(user, request.POST)
             if form.is_valid():
-                user.email = form.cleaned_data["email"]
-                user.save(update_fields=["email"])
-                return redirect("account")
+                try:
+                    verification.send(
+                        request, {"email": form.cleaned_data["email"], "original": user.email}
+                    )
+                except verification.SendError as exc:
+                    form.add_error(None, str(exc))
+                else:
+                    return redirect("verify-email")
         elif action in {"request_lead", "add_owner"}:
             access, _ = PilotAccess.objects.get_or_create(user=user)
             if action == "add_owner":
@@ -133,7 +216,13 @@ def account(request):
     return render(
         request,
         "registration/account.html",
-        {"owner": PilotAccess.can_own(user), "pending": pending, "form": form},
+        {
+            "owner": PilotAccess.can_own(user),
+            "pending": pending,
+            "form": form,
+            "local_mail": settings.LOCAL_MAIL,
+            "has_code": bool(verification.current(request)),
+        },
     )
 
 
