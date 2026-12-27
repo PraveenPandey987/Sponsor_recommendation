@@ -1,15 +1,33 @@
-{% extends "pilot/base.html" %}{% block content %}
-<a href="{% url 'review-queue' %}">Review queue</a><h1>{{ proposal.name|default:candidate.channel_id }}</h1><p>{{ candidate.brief.brand }} · Assessment {{ assessment.pk }}</p>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
-{% if result.unavailable %}<p>Source evidence unavailable.</p>{% else %}
-{% if can_recheck %}
-<form method="post" class="panel">{% csrf_token %}
-<p>Check this creator’s {{ result.coverage.sampled }} sampled videos. Gemini uses SponsorBlock clips when available and scans whole videos without markers. API charges may apply.</p>
-<button name="action" value="video_recheck">Recheck with Gemini</button></form>
-{% elif recheck.message %}
-<section class="panel"><p id="recheck-status" role="status">{{ recheck.message }}</p>
-{% if user.pk == candidate.brief.owner_id %}<a href="{% url 'discovery-dashboard' candidate.brief_id %}">Campaign progress</a>{% endif %}
-</section>
+{% extends "pilot/base.html" %}
+{% block title %}{{ proposal.name|default:"Creator" }} · Evidence review{% endblock %}
+{% block page_styles %}{% include "pilot/review_styles.html" %}{% endblock %}
+{% block content %}
+<div class="topline">
+  <a href="{% url 'review-queue' %}" class="inline">{% include "pilot/review_icon.html" with icon="back" %} Review queue</a>
+  <small>Assessment #{{ assessment.pk }} · {{ assessment.cutoff|date:"j M Y" }}</small>
+</div>
+{% if error %}<p role="alert" class="sheet">{{ error }}</p>{% endif %}
+{% if result.unavailable %}<h1>Evidence unavailable</h1><p>The source material for this assessment is no longer available.</p>{% else %}
+<div class="person">
+  <div class="identity">
+    <span class="avatar" aria-hidden="true">{{ proposal.name|default:candidate.channel_id|first|upper }}</span>
+    <div><h1>{{ proposal.name|default:candidate.channel_id }}</h1>
+      <a class="inline" href="https://www.youtube.com/channel/{{ candidate.channel_id|urlencode }}" target="_blank" rel="noopener">{{ proposal.handle|default:"YouTube channel" }} {% include "pilot/review_icon.html" with icon="link" %}</a>
+    </div>
+  </div>
+  <details class="brief"><summary><span>{% include "pilot/review_icon.html" with icon="brief" %}</span>
+    <div><b>{{ candidate.brief.brand }}</b><small>{{ candidate.brief.details.product|default:candidate.brief.niche }}</small></div>
+    {% include "pilot/review_icon.html" with icon="down" %}</summary>
+    <div class="brief-body">
+      {% if candidate.brief.details.buyer %}<p><b>Target buyer</b><br>{{ candidate.brief.details.buyer }}</p>{% endif %}
+      <p><b>Competing product</b><br>{{ candidate.brief.details.boundary }}</p>
+      <p><b>Requested format</b><br>{{ candidate.brief.details.placement_format }}</p>
+    </div>
+  </details>
+</div>
+{% if recheck.message %}
+<section class="notice ready"><div><b id="recheck-status" role="status">{{ recheck.message }}</b></div>
+{% if user.pk == candidate.brief.owner_id %}<a class="button" href="{% url 'discovery-dashboard' candidate.brief_id %}">Campaign progress</a>{% endif %}</section>
 {% if recheck.poll %}
 <script>
   async function refreshRecheck() {
@@ -39,41 +57,50 @@
   window.setTimeout(refreshRecheck, 5000);
 </script>
 {% endif %}
-{% endif %}
-<p>{{ candidate.brief.details.product }} · {{ candidate.brief.details.boundary }}</p>
-{% for video in proposal.inventory.uploads %}<details><summary>{{ video.video_id }} · {{ video.published_on }} · {{ video.format }}</summary>
-<a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}">Review video</a>
-{% for claim in video.placements %}<p>Placement {{ forloop.counter0 }} · {{ claim.advertiser }} · {{ claim.product }} · {{ claim.scope }} · {{ claim.disclosure }}</p>{% endfor %}
-{% for c in video.comments %}<p>{{ c.id }} · {{ c.text }} · Buying intent {{ c.buying_intent|yesno:"yes,no,unknown" }}</p>{% endfor %}</details>{% endfor %}
-<details><summary>Abstain from a decision</summary><form method="post">{% csrf_token %}<label>Reason<input name="reason" required></label><button name="action" value="abstain">Record abstention</button></form></details>
-{% for hold in proposal.holds %}<p class="panel">{{ hold.video_id }} · {{ hold.reason }}</p>{% endfor %}
-{% for video in proposal.videos %}{% for check in video.video_checks %}
-<section class="panel">
-<h3>Gemini speech review · {{ check.language }}</h3>
-<p><a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}&amp;t={{ check.start|stringformat:'d' }}s" target="_blank" rel="noopener">{{ video.video_id }} · {{ check.start }}–{{ check.end }} s</a>
- · {% if check.full_video %}Whole video{% else %}SponsorBlock clip{% endif %} · {{ check.model }}</p>
-{% for claim in check.claims %}
-<p><a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}&amp;t={{ claim.timestamp|stringformat:'d' }}s" target="_blank" rel="noopener">Check proposed disclosure at {{ claim.timestamp }} s</a> · {{ claim.advertiser }} · {{ claim.product|default:"Product unresolved" }} · {{ claim.scope }}</p>
-<blockquote>{{ claim.quote }}</blockquote>
-{% empty %}<p>Gemini detected no spoken disclosure in this span.</p>{% endfor %}
-<small>Verify the audio and timing before approval. Correct any errors or abstain.</small>
+{% else %}
+<section class="notice {{ info.kind }}" aria-label="Review status">
+  <span class="notice-icon">{% if result.bucket %}{% include "pilot/review_icon.html" with icon="check" %}{% else %}{% include "pilot/review_icon.html" with icon="alert" %}{% endif %}</span>
+  <div>
+  {% if info.kind == 'comments' %}
+    <h2>{{ info.headline }}</h2>
+    <p>Shortlisting is on hold. Gemini missed some comments or quoted them incorrectly. Check the original comments on each flagged video.</p>
+  {% elif info.kind == 'sponsors' %}
+    <h2>Check sponsorships before shortlisting</h2>
+    <p>{{ info.checked }} of {{ info.sampled }} videos have usable evidence. {{ info.reasons.0 }}</p>
+  {% elif info.kind == 'reach' %}
+    <h2>Reach requirements not met</h2>
+    <p>{{ info.reasons.0 }} Check the formats before ruling this creator out.</p>
+  {% elif result.bucket %}
+    <h2>{{ info.note }}</h2>
+    <p>{% if result.bucket == 1 %}Proven sponsored creator{% else %}Untapped in this category{% endif %} · {% if info.kind == 'done' %}This review is on file.{% else %}Confirm the source links and public business contact before delivery.{% endif %}</p>
+  {% else %}<h2>More evidence needed</h2>{% for reason in info.reasons %}<p>{{ reason }}</p>{% empty %}<p>{{ info.note }}</p>{% endfor %}{% endif %}
+  {% if can_recheck %}<p class="fine">Gemini checks up to {{ info.sampled }} videos. API charges may apply.</p>{% endif %}
+  </div>
+  {% if can_recheck %}<form method="post">{% csrf_token %}<button name="action" value="video_recheck">Recheck with Gemini</button></form>
+  {% elif info.kind == "comments" %}<button type="button" data-jump="pending">Review comments {% include "pilot/review_icon.html" with icon="arrow" %}</button>
+  {% elif result.bucket %}<a class="button" href="#decision">View decision {% include "pilot/review_icon.html" with icon="arrow" %}</a>
+  {% elif evidence %}<button type="button" data-jump="{% if attention %}issues{% else %}all{% endif %}">View evidence {% include "pilot/review_icon.html" with icon="arrow" %}</button>{% endif %}
 </section>
-{% endfor %}{% endfor %}
-{% for video in proposal.videos %}<details class="panel"><summary>Source material · {{ video.video_id }}</summary><p>{{ video.description }}</p>{% for cue in video.passages %}<p><a href="https://www.youtube.com/watch?v={{ video.video_id|urlencode }}&amp;t={{ cue.start|floatformat:'0' }}s">{{ cue.start }}–{{ cue.end }} s</a> · {{ cue.language }} · {{ cue.text }}</p>{% endfor %}</details>{% endfor %}
-{% if result.bucket %}<form method="post" data-decision>{% csrf_token %}<input type="hidden" name="clock" value="{{ clock }}">
-<section class="panel grid"><label>Verified name<input required name="name" value="{{ values.name|default:proposal.name }}"></label><label>Verified handle<input required name="handle" value="{{ values.handle|default:proposal.handle }}"></label>
-<label>Scoring profile<select name="profile_version">{% for p in profiles %}<option>{{ p.version }}</option>{% endfor %}</select></label><label>Fit label<select name="label">{% for choice in labels %}<option {% if fit.label == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select></label>
-<label>Fit video<select name="video_id" onchange="location.search='?video_id='+encodeURIComponent(this.value)">{% for v in videos %}<option {% if video_id == v.video_id %}selected{% endif %}>{{ v.video_id }}</option>{% endfor %}</select></label>
-<label>Reason for fit<input required name="sentence" value="{{ values.sentence|default:fit.sentence }}"></label></section>
-<section class="panel"><h2>Verify sources</h2>{% for url in links.links %}<p><label><input type="checkbox" name="checked_links" value="{{ url }}"> Checked</label> · <a href="{{ url }}" target="_blank" rel="noopener">{{ url }}</a></p>{% endfor %}
-{% for url in links.comment_links %}<p><label><input type="checkbox" name="confirmed_comments" value="{{ url }}"> Confirm qualifying commenter {{ forloop.counter }}</label></p>{% endfor %}</section>
-<section class="panel grid"><h2 class="wide">Business contact</h2><label>Route<select name="route_type"><option value="none">No public route</option><option value="business_email">Business email</option><option value="management_form">Management form</option><option value="business_dm">Business DM</option></select></label><label>Address or destination<input name="route_value" value="{{ values.route_value }}"></label><label>Public source URL<input name="route_source" type="url" value="{{ values.route_source }}"></label><label>Verified on<input type="date" name="verified_on" value="{{ values.verified_on }}"></label><label class="wide"><input type="checkbox" value="yes" name="contact_checked"> I opened the public contact source and verified the business route.</label></section>
-<button name="action" value="complete">Complete review</button></form>{% endif %}
-{% if proposal.inventory %}<details class="panel"><summary>Correct evidence</summary><form method="post">{% csrf_token %}<div class="grid">
-<label>Video<select name="video_id">{% for v in proposal.inventory.uploads %}<option>{{ v.video_id }}</option>{% endfor %}</select></label>
-<label>Finding<select name="change"><option value="placement">Placement</option><option value="spoken">Full spoken review</option><option value="format">Format</option><option value="comment">Comment intent</option><option value="relevance">Video relevance</option></select></label>
-<label>Placement index (0 = first, or new)<input name="claim_index" value="0"></label><label>Scope<select name="scope"><option>direct</option><option>adjacent</option><option>unresolved</option><option>unpaid</option></select></label>
-<label>Advertiser<input name="advertiser"></label><label>Promoted product<input name="product"></label><label>Disclosure<input name="disclosure"></label><label>Timestamp (seconds)<input name="timestamp" type="number" min="0"></label>
-<label>Format<select name="format"><option>Long-form</option><option>Shorts</option></select></label><label>Sampled comment ID<input name="comment_id"></label>
-<label>Relevant or buying intent<select name="judgment"><option>yes</option><option>no</option></select></label><label><input type="checkbox" name="spoken_reviewed" value="yes"> I checked the full spoken content.</label>
-<label class="wide">Reason<input required name="reason"></label></div><button name="action" value="correct">Save correction</button></form></details>{% endif %}{% endif %}{% endblock %}
+{% endif %}
+<div class="sheet metrics">
+  <div><span>{% include "pilot/review_icon.html" with icon="views" %} Median views</span>
+    <strong>{{ info.median }}</strong>
+    <small>{% if info.count %}Last {{ info.count }} {{ info.format|lower }} upload{{ info.count|pluralize }}{% else %}No verified format{% endif %}</small>
+  </div>
+  <div><span>{% include "pilot/review_icon.html" with icon="video" %} Sponsorship checks</span>
+    <strong>{{ info.checked }} <i>/ {{ info.sampled }}</i></strong>
+    <small>{% if info.placements %}{{ info.placements }} paid placement{{ info.placements|pluralize }} detected{% elif info.checked %}No sponsor detected in checked videos{% else %}No assessable videos yet{% endif %}</small>
+  </div>
+  <div><span>{% include "pilot/review_icon.html" with icon="comments" %} Buying intent</span>
+    <strong>{% if info.has_intent %}{{ info.buyers }} <i>commenter{{ info.buyers|pluralize }}</i>{% else %}—{% endif %}</strong>
+    <small>{% if info.has_intent %}From {{ info.read }} validated comment{{ info.read|pluralize }}{% elif info.partial %}Waiting for comment review{% else %}No validated sample yet{% endif %}</small>
+  </div>
+</div>
+{% if evidence %}{% include "pilot/review_evidence.html" %}{% endif %}
+{% if result.bucket %}{% include "pilot/review_decision.html" %}{% endif %}
+{% if proposal.inventory %}{% include "pilot/review_correction.html" %}{% endif %}
+<details class="sheet extra"><summary>Abstain from a decision</summary>
+  <form method="post">{% csrf_token %}<label>Why does this need another review?<input name="reason" required></label><button name="action" value="abstain">Record abstention</button></form>
+</details>
+{% include "pilot/review_controls.html" %}
+{% endif %}{% endblock %}

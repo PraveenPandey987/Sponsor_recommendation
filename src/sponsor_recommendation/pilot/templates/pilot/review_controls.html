@@ -1,0 +1,92 @@
+<script>
+  (() => {
+  const library = document.querySelector('#evidence');
+  if (library) {
+    const filters = [...library.querySelectorAll('[data-filter]')];
+    const rows = [...library.querySelectorAll('[data-video]')];
+    const buyers = [...library.querySelectorAll('.buyer-row')];
+    const search = library.querySelector('#find-video'), more = library.querySelector('#more');
+    let mode = filters.find(btn => btn.dataset.filter !== 'buyers').dataset.filter, limit = 10;
+    function showVideos() {
+      const query = search.value.trim().toLowerCase();
+      filters.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.filter === mode)));
+      let count = 0;
+      for (const buyer of buyers) {
+        const matches = mode === 'buyers' && buyer.querySelector('strong').textContent.toLowerCase().includes(query);
+        buyer.hidden = !matches || ++count > limit;
+      }
+      for (const row of rows) {
+        const matches = row.dataset.tags.split(' ').includes(mode) &&
+          row.querySelector('summary strong').textContent.toLowerCase().includes(query);
+        row.hidden = !matches || ++count > limit;
+      }
+      library.querySelector('.empty').hidden = count !== 0;
+      more.hidden = count <= limit;
+      const unit = mode === 'buyers' ? 'comment' : 'video';
+      library.querySelector('#showing').textContent = 'Showing ' + Math.min(count, limit) + ' of ' + count + ' ' + unit + (count === 1 ? '' : 's');
+      more.textContent = 'Show more ' + unit + 's';
+    }
+    filters.forEach(btn => btn.onclick = () => { mode = btn.dataset.filter; limit = 10; showVideos(); });
+    search.oninput = () => {limit = 10; showVideos();};
+    more.onclick = () => {limit += 10; showVideos();};
+    library.querySelector('#reset-video').onclick = () => {search.value = ''; mode = 'all'; showVideos(); search.focus();};
+    showVideos();
+    document.querySelectorAll('[data-jump]').forEach(btn => btn.onclick = () => {
+      mode = btn.dataset.jump; search.value = ''; showVideos();
+      const row = rows.find(r => !r.hidden);
+      if (row) {
+        row.open = true;
+        row.querySelector('summary').focus({preventScroll:true});
+        row.scrollIntoView({block:'start'});
+      }
+    });
+  }
+  for (const form of document.querySelectorAll('.sample')) {
+    const total = form.querySelectorAll('fieldset').length;
+    function updateCount(){
+      const done = form.querySelectorAll('input:checked').length;
+      form.querySelector('.sample-progress span').textContent = done + ' of ' + total + ' answered';
+    }
+    form.onchange = updateCount;
+    updateCount();
+  }
+  const correction = document.querySelector('#correction');
+  if (correction) {
+    const fields = correction.querySelector('form').elements;
+    const options = new Map([...correction.querySelectorAll('template')].map(t => [t.dataset.options,t]));
+    function setFields(){
+      const type = fields.change.value;
+      correction.querySelectorAll('[data-fields]').forEach(row => {
+        row.hidden = !row.dataset.fields.split(' ').includes(type);
+        row.querySelectorAll('input,select').forEach(control => control.disabled = row.hidden);
+      });
+      correction.querySelector('#question').textContent = type === 'comment' ? 'Shows buying intent?' : 'Relevant to this brief?';
+    }
+    function loadClaim(){
+      const data = fields.claim_index.selectedOptions[0].dataset;
+      for (const key of ['advertiser','product','timestamp','disclosure']) fields[key].value = data[key] || '';
+      fields.scope.value = data.scope || 'direct';
+    }
+    function loadOptions() {
+      const [comments,claims] = options.get(fields.video_id.value).content.cloneNode(true).querySelectorAll('select');
+      fields.comment_id.replaceChildren(...comments.children);
+      fields.claim_index.replaceChildren(...claims.children);
+      loadClaim();
+    }
+    fields.change.onchange = setFields;
+    fields.video_id.onchange = loadOptions;
+    fields.claim_index.onchange = loadClaim;
+    if (fields.video_id.value) loadOptions();
+    setFields();
+    document.querySelectorAll('[data-correct]').forEach(btn => btn.onclick = () => {
+      correction.open = true;
+      fields.video_id.value = btn.dataset.correct;
+      fields.change.value = btn.dataset.comment ? 'comment' : 'placement';
+      loadOptions(); setFields();
+      if (btn.dataset.comment) fields.comment_id.value = btn.dataset.comment;
+      fields.change.focus();
+      correction.scrollIntoView({block:'start'});
+    });
+  }
+  })();
+</script>

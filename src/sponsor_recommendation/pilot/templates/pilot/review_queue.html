@@ -1,4 +1,58 @@
-{% extends "pilot/base.html" %}{% block title %}Evidence review{% endblock %}{% block content %}
-<div class="row"><h1>Evidence review</h1>{% if completed %}<a href="?">Pending reviews</a>{% else %}<a href="?list=completed">Completed reviews</a>{% endif %}</div>
-{% for c,status in rows %}<section class="panel row"><div><small>{{ c.brief.brand }}</small><h2>{{ c.assessment.result.proposal.name|default:c.channel_id }}</h2><span class="pill">{{ status }}</span></div>
-<a class="button secondary" data-review href="{% url 'review-card' c.assessment_id %}">Review evidence</a></section>{% empty %}<p class="panel">No cards in this queue.</p>{% endfor %}{% endblock %}
+{% extends "pilot/base.html" %}
+{% block title %}Review queue{% endblock %}
+{% block page_styles %}{% include "pilot/review_styles.html" %}{% endblock %}
+{% block content %}
+<h1>Review queue</h1>
+<p class="sub">Choose a creator to check the evidence for their campaign.</p>
+<div class="line-tabs">
+  <a href="{% url 'review-queue' %}" {% if not completed %}aria-current="page"{% endif %}>Pending <span>{{ counts.pending }}</span></a>
+  <a href="?list=completed" {% if completed %}aria-current="page"{% endif %}>Completed <span>{{ counts.complete }}</span></a>
+</div>
+{% if rows %}
+<section class="sheet" aria-label="Creators">
+  <div class="tools">
+    <label class="search">{% include "pilot/review_icon.html" with icon="search" %}<input id="find" type="search" aria-label="Search creators or campaigns" placeholder="Search creators or campaigns"></label>
+    {% if not completed %}<select aria-label="Filter by next step" id="kind">
+      <option value="">All next steps</option>
+      {% for kind,label in filters.items %}<option value="{{ kind }}">{{ label }}</option>{% endfor %}
+    </select>{% endif %}
+  </div>
+  <div class="qrow qhead" aria-hidden="true"><span>Creator &amp; campaign</span><span>Median views</span><span>Buying intent</span><span>{% if completed %}Status{% else %}Next step{% endif %}</span><span></span></div>
+  {% for row in rows %}{% with c=row.candidate info=row.info %}
+  <a class="qrow" data-review data-kind="{{ info.kind }}" href="{% url 'review-card' c.assessment_id %}">
+    <div class="identity">
+      <span class="avatar shade{% cycle '1' '2' '3' '4' %}" aria-hidden="true">{{ row.name|first|upper }}</span>
+      <div><strong>{{ row.name }}</strong><small>{{ c.brief.brand }}</small></div>
+    </div>
+    <div class="stat"><strong>{{ info.median }}</strong><small>{% if info.count %}{{ info.format }}{% else %}Check format{% endif %}</small></div>
+    <div class="stat">{% if info.has_intent %}<strong>{{ info.buyers }}</strong><small>Commenter{{ info.buyers|pluralize }}</small>{% else %}<small>Not assessed</small>{% endif %}</div>
+    <div class="qaction"><span class="badge {{ info.kind }}">{{ info.status }}</span><small>{{ info.note }}</small></div>
+    <span class="go">{% include "pilot/review_icon.html" with icon="arrow" %}</span>
+  </a>
+  {% endwith %}{% endfor %}
+  <p class="empty" hidden>No creators match these filters. <button class="link" type="button" id="clear">Clear filters</button></p>
+  <div class="foot" aria-live="polite" id="total"></div>
+</section>
+<script>
+  const findCreator = document.querySelector('#find'), kind = document.querySelector('#kind');
+  const creators = [...document.querySelectorAll('[data-review]')];
+  function filterQueue() {
+    const query = findCreator.value.trim().toLowerCase();
+    let count = 0;
+    for (const row of creators) {
+      row.hidden = !!(kind?.value && kind.value !== row.dataset.kind) ||
+        !row.querySelector('.identity').textContent.toLowerCase().includes(query);
+      if (!row.hidden) count++;
+    }
+    document.querySelector('.empty').hidden = count > 0;
+    document.querySelector('#total').textContent = count + ' of ' + creators.length + ' creators';
+  }
+  findCreator.addEventListener('input', filterQueue);
+  kind?.addEventListener('change', filterQueue);
+  document.querySelector('#clear').onclick = () => {
+    findCreator.value = ''; if (kind) kind.value = ''; filterQueue(); findCreator.focus();
+  };
+  filterQueue();
+</script>
+{% else %}<p class="sheet empty">{% if completed %}No completed reviews yet.{% else %}No creators are waiting for review.{% endif %}</p>{% endif %}
+{% endblock %}

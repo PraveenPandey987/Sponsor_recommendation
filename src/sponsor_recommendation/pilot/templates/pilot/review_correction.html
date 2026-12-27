@@ -1,0 +1,20 @@
+<details class="sheet extra" id="correction"><summary>Correct evidence</summary>
+<form method="post">{% csrf_token %}<div class="grid">
+  <label>Video<select name="video_id">{% for v in evidence %}<option value="{{ v.upload.video_id }}">{{ v.date }} · {{ v.title }}</option>{% endfor %}</select></label>
+  <label>Finding<select name="change"><option value="placement">Placement</option><option value="spoken">Full spoken review</option><option value="format">Format</option><option value="comment">Comment intent</option><option value="relevance">Video relevance</option></select></label>
+  <div class="grid wide" data-fields="placement">
+    <label>Placement<select name="claim_index"><option value="new">New placement</option></select></label>
+    <label>Scope<select name="scope"><option>direct</option><option>adjacent</option><option>unresolved</option><option>unpaid</option></select></label>
+    <label>Advertiser<input name="advertiser"></label><label>Promoted product<input name="product"></label>
+    <label>Disclosure<input name="disclosure"></label><label>Timestamp (seconds)<input name="timestamp" type="number" min="0"></label>
+  </div>
+  <label data-fields="format">Format<select name="format"><option>Long-form</option><option>Shorts</option></select></label>
+  <label data-fields="comment">Comment<select name="comment_id"></select></label>
+  <label data-fields="comment relevance"><span id="question">Relevant or buying intent</span><select name="judgment"><option>yes</option><option>no</option></select></label>
+  <label data-fields="spoken" class="wide"><input type="checkbox" name="spoken_reviewed" value="yes"> I checked the full spoken content.</label>
+  <label class="wide">Reason<input required name="reason"></label>
+</div><button name="action" value="correct">Save correction</button></form>
+{% for v in evidence %}<template data-options="{{ v.upload.video_id }}"><select>
+{% for c in v.upload.comments %}<option value="{{ c.id }}">{{ c.text|default:c.id|truncatechars:115 }}</option>{% endfor %}
+</select><select>{% for claim in v.upload.placements %}<option value="{{ forloop.counter0 }}" data-scope="{{ claim.scope }}" data-advertiser="{{ claim.advertiser }}" data-product="{{ claim.product|default:'' }}" data-disclosure="{{ claim.disclosure }}" data-timestamp="{{ claim.timestamp|default_if_none:'' }}">{{ forloop.counter }} · {{ claim.advertiser }}</option>{% endfor %}<option value="new">New placement</option></select></template>{% endfor %}
+</details>

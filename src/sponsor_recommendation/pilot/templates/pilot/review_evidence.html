@@ -1,0 +1,67 @@
+<section id="evidence" aria-label="Video evidence">
+  <div class="row evidence-heading">
+    <h2>Video evidence</h2>
+    <label class="search">{% include "pilot/review_icon.html" with icon="search" %}<input type="search" aria-label="Search video titles" placeholder="Search video titles" id="find-video"></label>
+  </div>
+  <div class="sheet library">
+    <div class="line-tabs" role="group" aria-label="Filter videos">
+      {% if info.partial %}<button data-filter="pending">Needs review <span>{{ info.partial }}</span></button>{% endif %}
+      {% if attention %}<button data-filter="issues">{% if topic_only %}Topic flags{% else %}Flagged videos{% endif %} <span>{{ attention }}</span></button>{% endif %}
+      {% if buyers %}<button data-filter="buyers">Buying intent <span>{{ buyers|length }}</span></button>{% endif %}
+      {% if comment_videos %}<button data-filter="comments">Comments <span>{{ comment_videos }}</span></button>{% endif %}
+      {% if info.sampled %}<button data-filter="sample">Sponsor sample <span>{{ info.sampled }}</span></button>{% endif %}
+      <button data-filter="all">All videos <span>{{ evidence|length }}</span></button>
+    </div>
+    {% for buyer in buyers %}
+      <div class="buyer-row" hidden>
+        <div><strong>{{ buyer.title }}</strong><p>{{ buyer.text|default:"Open the original comment to review its text." }}</p></div>
+        <div class="actions"><a href="{{ buyer.url }}" target="_blank" rel="noopener" class="inline">Open comment {% include "pilot/review_icon.html" with icon="link" %}</a>
+        {% if proposal.inventory %}<button type="button" class="link" data-correct="{{ buyer.video_id }}" data-comment="{{ buyer.comment_id }}">Correct</button>{% endif %}</div>
+      </div>
+    {% endfor %}
+    {% for v in evidence %}{% with video=v.upload %}
+    <details data-video data-tags="all{% if v.partial %} pending{% elif v.issues %} issues{% endif %}{% if v.sampled %} sample{% endif %}{% if v.intent %} comments{% endif %}" class="video">
+      <summary>
+        <span class="play">{% include "pilot/review_icon.html" with icon="video" %}</span>
+        <div><strong>{{ v.title }}</strong>
+          <small>{{ v.date }}{% if v.views %} · {{ v.views }} views{% endif %}{% if video.format and video.format != "unknown" %} · {{ video.format }}{% endif %}{% if video.comments %} · {{ video.comments|length }} comments{% endif %}</small>
+        </div>
+        {% if v.issues %}<span class="badge comments">{{ v.issue }}</span>
+        {% elif v.coverage.placements %}<span class="badge ready">Sponsor found</span>
+        {% elif v.intent.status == 'complete' %}<span class="badge ready">Comments checked</span>
+        {% elif v.coverage.assessable %}<small>Speech checked</small>
+        {% else %}<small>View details</small>{% endif %}
+        {% include "pilot/review_icon.html" with icon="down" %}
+      </summary>
+      <div class="body">
+        {% for issue in v.issues %}<p class="flag">{{ issue }}</p>{% endfor %}
+        <div class="actions">
+          <a class="inline" href="{{ v.url }}" target="_blank" rel="noopener">Watch on YouTube {% include "pilot/review_icon.html" with icon="link" %}</a>
+          {% if proposal.inventory %}<button class="link" type="button" data-correct="{{ video.video_id }}">Correct evidence</button>{% endif %}
+        </div>
+        {% if v.partial %}{% include "pilot/review_comments.html" %}{% endif %}
+        {% for claim in video.placements %}<p><b>Placement {{ forloop.counter }} · {{ claim.advertiser }}</b> · {{ claim.product|default:"Product unresolved" }} · {{ claim.scope }}<br>{{ claim.disclosure }}
+        {% if claim.timestamp != None %}<a target="_blank" rel="noopener" href="{{ v.url }}&amp;t={{ claim.timestamp|stringformat:'d' }}s">Watch at {{ claim.timestamp }}s</a>{% endif %}</p>{% endfor %}
+        {% for check in v.clip.video_checks %}
+          <h3>Gemini speech review · {{ check.language }}</h3>
+          <p><a href="{{ v.url }}&amp;t={{ check.start|stringformat:'d' }}s" target="_blank" rel="noopener">{% if check.full_video %}Whole video{% else %}SponsorBlock clip{% endif %} · {{ check.start }}–{{ check.end }} s</a> · {{ check.model }}</p>
+          {% for claim in check.claims %}
+          <p><a href="{{ v.url }}&amp;t={{ claim.timestamp|stringformat:'d' }}s" target="_blank" rel="noopener">Check proposed disclosure at {{ claim.timestamp }} s</a> · {{ claim.advertiser }} · {{ claim.product|default:"Product unresolved" }} · {{ claim.scope }}</p>
+          <blockquote>{{ claim.quote }}</blockquote>
+          {% empty %}<p>Gemini detected no spoken disclosure in this span.</p>{% endfor %}
+          <small>Verify the audio and timing before approval.</small>
+        {% endfor %}
+        {% if not v.partial and video.comments %}{% include "pilot/review_comments.html" %}{% endif %}
+        <details class="source"><summary>Video description and source details</summary>
+          <p>{{ video.title }}</p>
+          <p>{% firstof v.clip.description video.description "No description available." %}</p>
+          <p>Video ID · {{ video.video_id }}{% if video.format == "unknown" %} · Format unverified{% endif %}</p>
+          {% for cue in v.clip.passages %}<p><a href="{{ v.url }}&amp;t={{ cue.start|stringformat:'d' }}s" target="_blank" rel="noopener">{{ cue.start }}–{{ cue.end }} s · {{ cue.language }}</a> · {{ cue.text }}</p>{% endfor %}
+        </details>
+      </div>
+    </details>
+    {% endwith %}{% endfor %}
+    <div class="empty" hidden>No matching videos. <button type="button" class="link" id="reset-video">Clear search and filters</button></div>
+    <div class="foot row"><span id="showing" aria-live="polite"></span><button type="button" id="more" class="link" hidden>Show more videos</button></div>
+  </div>
+</section>

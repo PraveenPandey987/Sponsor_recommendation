@@ -13,8 +13,10 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from . import video_analysis
 from .evidence import displayable
+from .intent import video_comments
 from .models import Candidate, CardReview, ScoringProfile
 from .review import correct, decide, sources, watch
+from .review_display import can_label, evidence_rows, summary
 from .review_views import _assessment
 
 
@@ -34,14 +36,32 @@ def queue(request):
         qs = qs.filter(brief__reviewers=request.user)
     completed = request.GET.get("list") == "completed"
     rows = []
+    counts = {"pending": 0, "complete": 0}
     for candidate in qs.order_by("brief__brand", "channel_id"):
         if not displayable(candidate.assessment.result):
             continue
         reviews = list(candidate.assessment.reviews.all())
         latest = max(reviews, key=lambda r: r.pk) if reviews else None
-        if bool(latest and latest.status == "complete") == completed:
-            rows.append((candidate, latest.status if latest else "Needs review"))
-    return render(request, "pilot/review_queue.html", {"rows": rows, "completed": completed})
+        done = bool(latest and latest.status == "complete")
+        counts["complete" if done else "pending"] += 1
+        if done == completed:
+            result = candidate.assessment.result
+            proposal = result.get("proposal", {})
+            rows.append(
+                {
+                    "candidate": candidate,
+                    "name": proposal.get("name") or candidate.channel_id,
+                    "info": summary(result, latest),
+                }
+            )
+    order = ["ready", "comments", "sponsors", "other", "reach", "done"]
+    rows.sort(key=lambda row: order.index(row["info"]["kind"]))
+    filters = {row["info"]["kind"]: row["info"]["status"] for row in rows}
+    return render(
+        request,
+        "pilot/review_queue.html",
+        {"rows": rows, "completed": completed, "counts": counts, "filters": filters},
+    )
 
 
 def corrected_inventory(candidate, proposal, form):
@@ -86,6 +106,17 @@ def corrected_inventory(candidate, proposal, form):
         if form["format"] not in ("Long-form", "Shorts"):
             raise ValueError("Select a verified format.")
         video["format"] = form["format"]
+    elif change == "sample":
+        if not can_label(video, proposal):
+            raise ValueError("The complete set of original comments is required.")
+        for i, comment in enumerate(video["comments"]):
+            answers = form.getlist(f"label-{i}")
+            if answers not in (["yes"], ["no"]):
+                raise ValueError("Choose yes or no for every comment before saving.")
+            comment["buying_intent"] = answers[0] == "yes"
+        video["comment_status"] = "complete"
+        if video_comments(video)[0] != "complete":
+            raise ValueError("The original comment sample is incomplete.")
     elif change == "comment":
         comment = next(
             (c for c in video.get("comments", []) if c["id"] == form.get("comment_id")), None
@@ -278,9 +309,9 @@ def card(request, pk):
             if decision["status"] in ("complete", "qualified, no contact route"):
                 return redirect("review-queue")
             error = (
-                decision["status"].replace("_", " ")
-                + ". "
-                + ", ".join(decision.get("missing_links", []))
+                "Open and check every source before completing the review."
+                if decision["status"] == "unchecked_links"
+                else "Confirm each qualifying commenter or correct the evidence."
             )
         except (signing.BadSignature, KeyError, TypeError, ValueError) as exc:
             error = str(exc)
@@ -291,6 +322,8 @@ def card(request, pk):
         {
             "candidate": candidate,
             "assessment": assessment,
+            "info": summary(result, assessment.reviews.order_by("-pk").first()),
+            **evidence_rows(result, links),
             "can_recheck": can_recheck,
             "recheck": _recheck_progress(assessment, run) if rechecking else None,
             "proposal": proposal,

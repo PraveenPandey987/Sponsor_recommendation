@@ -1,0 +1,19 @@
+<form method="post" id="decision" data-decision>{% csrf_token %}<input type="hidden" name="clock" value="{{ clock }}">
+<h2>Review decision</h2>
+{% if not profiles %}<p role="alert">A pilot lead must freeze a scoring profile before this review can be completed.</p>{% endif %}
+<section class="panel grid"><label>Verified name<input required name="name" value="{{ values.name|default:proposal.name }}"></label><label>Verified handle<input required name="handle" value="{{ values.handle|default:proposal.handle }}"></label>
+<label>Scoring profile<select name="profile_version">{% for p in profiles %}<option>{{ p.version }}</option>{% endfor %}</select></label><label>Fit label<select name="label">{% for choice in labels %}<option {% if fit.label == choice %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select></label>
+<label>Fit video<select name="video_id" onchange="location.search='?video_id='+encodeURIComponent(this.value)">{% for id,title in fit_choices %}<option value="{{ id }}" {% if video_id == id %}selected{% endif %}>{{ title }}</option>{% endfor %}</select></label>
+<label>Reason for fit<input required name="sentence" value="{{ values.sentence|default:fit.sentence }}"></label></section>
+
+<section class="panel"><h2>Verify sources</h2>
+  <p>Open each link and check it against the evidence. Confirm buying intent separately for each commenter.</p>
+  {% for item in checks %}<div class="checkrow">
+    <a href="{{ item.url }}" target="_blank" rel="noopener">{{ item.name }} ↗</a>{% if item.text %}<p>{{ item.text }}</p>{% endif %}
+    <label><input type="checkbox" name="checked_links" value="{{ item.url }}"> Checked source</label>
+    {% if item.comment %}<label><input type="checkbox" name="confirmed_comments" value="{{ item.url }}"> Confirm buying intent</label>{% endif %}
+  </div>{% endfor %}
+</section>
+<section class="panel grid"><h2 class="wide">Business contact</h2><label>Route<select name="route_type"><option value="none">No public route</option><option value="business_email">Business email</option><option value="management_form">Management form</option><option value="business_dm">Business DM</option></select></label><label>Address or destination<input name="route_value" value="{{ values.route_value }}"></label><label>Public source URL<input name="route_source" type="url" value="{{ values.route_source }}"></label><label>Verified on<input type="date" name="verified_on" value="{{ values.verified_on }}"></label><label class="wide"><input type="checkbox" value="yes" name="contact_checked"> I opened the public contact source and verified the business route.</label></section>
+
+<button name="action" value="complete" {% if not profiles %}disabled{% endif %}>Complete review</button></form>

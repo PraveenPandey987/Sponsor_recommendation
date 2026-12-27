@@ -1,0 +1,27 @@
+{% if v.can_label %}
+<form method="post" class="sample">
+  {% csrf_token %}<input type="hidden" name="action" value="correct"><input type="hidden" name="change" value="sample"><input type="hidden" name="video_id" value="{{ video.video_id }}">
+  <p><b>Does the comment show buying intent?</b><br>Choose Yes for questions about buying, price, availability or suitability related to this product or problem. Choose No for unrelated comments.</p>
+  <div class="sample-progress"><b>Review comments</b><span aria-live="polite">0 of {{ video.comments|length }} answered</span></div>
+  {% for c in video.comments %}
+  <fieldset><legend>Comment {{ forloop.counter }}</legend>
+    <div class="answer">
+      <a href="{{ v.url }}&amp;lc={{ c.id|urlencode }}" target="_blank" rel="noopener">{{ c.text }}</a>
+      <div><label><input type="radio" name="label-{{ forloop.counter0 }}" value="yes" required> Yes</label>
+      <label><input type="radio" name="label-{{ forloop.counter0 }}" value="no"> No</label></div>
+    </div>
+  </fieldset>
+  {% endfor %}
+  <label>Reason for the correction<input name="reason" required></label>
+  <button>Save comment review</button>
+</form>
+{% else %}
+  {% if v.partial %}<p>Some original comments are missing. This sample cannot be verified from the saved evidence.</p>{% endif %}
+  {% for c in video.comments|dictsortreversed:"buying_intent" %}
+  <div class="comment"><span class="badge {% if c.buying_intent %}ready{% endif %}">{{ c.buying_intent|yesno:"Buying intent,No intent,Unverified" }}</span>
+    <a href="{{ v.url }}&amp;lc={{ c.id|urlencode }}" target="_blank" rel="noopener">{{ c.text|default:"Open original comment" }}</a>
+    <button type="button" class="link" data-correct="{{ video.video_id }}" data-comment="{{ c.id }}">Correct</button>
+  </div>
+  {% empty %}{% for c in video.comments %}<p><a href="{{ v.url }}&amp;lc={{ c.id|urlencode }}" target="_blank" rel="noopener">{{ c.text }}</a> · {{ c.buying_intent|yesno:"Buying intent,No intent,Unverified" }}</p>{% endfor %}
+  {% endfor %}
+{% endif %}
