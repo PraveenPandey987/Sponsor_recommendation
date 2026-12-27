@@ -1,0 +1,7 @@
+{% extends "pilot/base.html" %}
+{% block content %}
+<div class="auth {% block width %}{% endblock %}">
+  {% block back %}{% endblock %}
+  <section class="panel">{% block auth %}{% endblock %}</section>
+</div>
+{% endblock %}

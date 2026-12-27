@@ -27,7 +27,7 @@ progress{accent-color:var(--pine);width:125px;height:10px}
 {% endblock %}
 {% block content %}
 <div class="cal-top">
-  <a href="{% url 'review-queue' %}" class="inline">{% include 'pilot/review_icon.html' with icon="back" %} Review queue</a>
+{% url 'review-queue' as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Review queue" %}
   {% if total %}<div class="cal-line"><small>{{ done }} of {{ total }} reviewed</small><progress aria-label="Examples reviewed" value="{{ done }}" max="{{ total }}"></progress></div>{% endif %}
 </div>
 <h1>Pilot examples</h1>

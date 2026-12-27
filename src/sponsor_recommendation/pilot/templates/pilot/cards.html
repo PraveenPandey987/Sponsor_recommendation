@@ -1,6 +1,7 @@
 {% extends "pilot/base.html" %}
 {% block title %}Your creator shortlist{% endblock %}
 {% block content %}
+{% url 'discovery-dashboard' brief_id as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Campaign" %}
   <h1>Your creator shortlist</h1>
   <div class="grid">
   {% for slot in slots %}

@@ -1,4 +1,5 @@
 {% extends "pilot/base.html" %}{% block title %}Campaign brief{% endblock %}{% block content %}
+{% url 'home' as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Your campaigns" %}
 <h1>{% if brief %}{{ brief.brand }}{% else %}New campaign brief{% endif %}</h1>
 <p>Save a draft as you go. Confirming locks your targeting for discovery.</p>
 <form method="post">{% csrf_token %}{{ form.revision }}{{ form.non_field_errors }}

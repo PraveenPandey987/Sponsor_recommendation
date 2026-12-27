@@ -4,6 +4,23 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 
+class PilotAccess(models.Model):
+    """Staff remains authoritative for lead access. Legacy users retain owner access."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    owner = models.BooleanField(default=True)
+    requested_at = models.DateTimeField(null=True)
+    decided_at = models.DateTimeField(null=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, related_name="+", null=True, on_delete=models.SET_NULL
+    )
+    approved = models.BooleanField(null=True)
+
+    @classmethod
+    def can_own(cls, user):
+        return getattr(getattr(user, "pilotaccess", None), "owner", True)
+
+
 class Brief(models.Model):
     revision = models.PositiveIntegerField(default=1)
     enrolled_at = models.DateTimeField(auto_now_add=True, null=True)

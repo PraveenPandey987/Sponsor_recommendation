@@ -1,0 +1,31 @@
+{% extends "registration/auth.html" %}
+{% block title %}Sign up{% endblock %}
+{% block width %}wider{% endblock %}
+{% block back %}{% include "registration/back_login.html" %}{% endblock %}
+{% block auth %}
+<h1>Create your account</h1>
+<form method="post">
+  {% csrf_token %}{{ form.non_field_errors }}
+  <fieldset>
+    <legend>{{ form.role.label }}</legend>
+    <div class="roles">
+      {% for option in form.role %}
+      <label>{{ option.tag }}<span>{{ option.choice_label }}
+        <small>{% if option.data.value == "owner" %}Create campaigns and contact creators on your shortlist.
+        {% elif option.data.value == "lead" %}Review evidence and publish shortlists across the pilot after approval.
+        {% else %}Start as an owner now. An administrator approves lead access separately.{% endif %}</small>
+      </span></label>
+      {% endfor %}
+    </div>{{ form.role.errors }}
+  </fieldset>
+  <div class="grid">
+    <div class="field">{{ form.username.label_tag }}{{ form.username }}{{ form.username.errors }}</div>
+    <div class="field">{{ form.email.label_tag }}{{ form.email }}{{ form.email.errors }}</div>
+  </div>
+  <div class="field">{{ form.password1.label_tag }}{{ form.password1 }}{{ form.password1.errors }}
+    <div class="helptext" id="id_password1_helptext">{{ form.password1.help_text }}</div>
+  </div>
+  <div class="field"><label for="{{ form.password2.id_for_label }}">Confirm password</label>{{ form.password2 }}{{ form.password2.errors }}</div>
+  <button>Create account</button>
+</form>
+{% endblock %}

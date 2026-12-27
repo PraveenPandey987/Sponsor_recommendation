@@ -46,9 +46,39 @@ label,legend{font-weight:580}
 .wide{grid-column:1/-1}
 .errorlist,.error,[role=alert]{color:#a32c20;font-weight:550}
 fieldset{border:none;min-width:0;margin:0;padding:0}
-.sign-in{max-width:28rem;margin:6vh auto}
-.sign-in h1{margin-bottom:22px}
-.sign-in button{width:100%}
+.back-link{display:inline-flex;align-items:center;gap:8px;color:var(--pine);font-size:14px;font-weight:600;text-decoration:none;margin-bottom:22px}
+.back-link svg{width:15px;flex:none}
+.back-link:hover{text-decoration:underline}
+.topline .back-link,.cal-top .back-link{margin:0}
+.auth{max-width:28rem;margin:clamp(4px,5vh,50px) auto}
+.auth.wider{max-width:34rem;margin-top:0}
+.auth .back-link+.panel{margin-top:0}
+.auth .grid .field{margin:0}
+.auth .grid{gap:8px 16px}
+.auth h1{margin-bottom:18px}
+.auth button{width:100%}
+.auth .field{margin:14px 0}
+.auth .helptext ul{padding-left:18px;margin:4px 0}
+.auth .errorlist{padding-left:18px;margin:6px 0}
+.auth .links{margin:18px 0 0;text-align:center;font-size:14px}
+.auth .forgot{float:right;font-size:14px}
+.roles{display:grid;gap:7px;margin:10px 0 18px}
+.roles label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer}
+.roles label:has(:checked){background:#eff8f3;border-color:var(--pine)}
+.roles input[type=radio]{width:16px;height:16px;flex:none;accent-color:var(--pine)}
+.account{max-width:760px;margin:auto}
+.account details summary{margin-bottom:12px}
+.account .row+.row{border-top:1px solid var(--line)}
+.account .row{gap:8px;padding:12px 0}
+.account .row>div{flex:1 1 190px;min-width:0}
+.account .row p,.account .row .actions{margin:0}
+.account .actions{gap:8px}
+.account .pill{font-weight:600}
+.account .actions button{width:auto}
+@media(max-width:820px){
+  nav{gap:12px}
+  nav .wordmark{width:100%}
+}
 summary{cursor:pointer;font-weight:600;color:#126650}
 details{margin-top:1rem}
 :focus-visible{outline:3px solid #ce8923;outline-offset:3px}
@@ -59,8 +89,10 @@ article a{word-break:break-word}
 
 @media(max-width:680px){
   main{padding-top:18px}
-  nav{gap:12px;min-height:0}
-  nav .wordmark{width:100%}
+  .back-link{margin-bottom:14px}
+  .auth{margin:0 auto}
+  nav{min-height:0;gap:8px 12px}
+  nav form{margin-left:auto}
   nav a,nav button{font-size:13px}
   nav button{min-height:32px}
   .metric-value,.metrics strong{font-size:19px;margin:0}
@@ -68,10 +100,15 @@ article a{word-break:break-word}
   th,td{padding:.45rem .3rem;font-size:13px}
   .actions>*{width:100%;text-align:center}
 }
+@media(max-width:370px){
+  nav:has(form) form{order:-1}
+  nav:has(form) .wordmark{order:-2;width:auto;flex:1 0 60%}
+}
 </style>{% block page_styles %}{% endblock %}</head>
 <body><header><nav><a class="wordmark" href="/portal/">Shortlist</a>
-{% if user.is_authenticated %}<a href="/portal/">Campaigns</a>
+{% if user.is_authenticated %}{% if user.pilotaccess.owner != False or user.is_staff %}<a href="/portal/">Campaigns</a>{% endif %}
 {% if user.is_staff or user.assigned_briefs.exists %}<a href="/portal/reviews/">Review</a>{% endif %}
 {% if user.is_staff %}<a href="/portal/report/">Pilot report</a>{% endif %}
+<a href="{% url 'account' %}">Account</a>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>{% endif %}
 </nav></header><main>{% block content %}{% endblock %}</main></body></html>

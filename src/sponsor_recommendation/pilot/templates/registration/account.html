@@ -1,0 +1,54 @@
+{% extends "pilot/base.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<div class="account">
+{% if owner or user.is_staff %}{% url 'home' as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Campaigns" %}{% endif %}
+<h1>Account</h1>
+<p>Signed in as <strong>{{ user.username }}</strong>{% if user.is_superuser %} · Administrator{% endif %}</p>
+<section class="panel">
+  <h2>Your roles</h2>
+  <p class="muted">You can use both roles with one login.</p>
+  <div class="row">
+    <div><strong>Campaign owner</strong><small>Create briefs and contact shortlisted creators.</small></div>
+    {% if owner %}<p class="pill">Active</p>
+    {% else %}<form class="actions" method="post">{% csrf_token %}<button name="action" value="add_owner">Add owner access</button></form>{% endif %}
+  </div>
+  <div class="row">
+    <div><strong>Pilot lead</strong><small>Review evidence, publish shortlists and see pilot reports.</small></div>
+    {% if user.is_staff %}<p class="pill">Active</p>
+    {% elif user.pilotaccess.requested_at %}
+      {% if user.pilotaccess.decided_at %}<p>Declined · Contact your administrator.</p>
+      {% else %}<p role="status">Pending approval · Ask your administrator to check Account.</p>{% endif %}
+    {% elif user.email %}<form method="post" class="actions">{% csrf_token %}<button name="action" value="request_lead">Request lead access</button></form>
+    {% else %}<p>Add a recovery email to request lead access.</p>{% endif %}
+  </div>
+  {% if not user.is_staff and user.assigned_briefs.exists %}<p>You can also review evidence for assigned campaigns.</p>{% endif %}
+</section>
+{% if user.is_superuser %}
+<section class="panel">
+  <h2>Lead requests</h2>
+  {% if pending %}<p>Leads can access every campaign in the pilot. Confirm the applicant’s identity separately before approval. Email addresses are self-reported.</p>{% endif %}
+  {% for item in pending %}
+  <div class="row">
+    <div><strong>{{ item.user.username }}</strong> · {% if item.owner %}Both roles{% else %}Pilot lead{% endif %}
+      <small>{{ item.user.email }} · {{ item.requested_at|date:"j M Y" }}</small>
+    </div>
+    <form method="post" class="actions" action="{% url 'decide-access' item.user_id %}">
+      {% csrf_token %}<button name="action" value="approve">Approve lead</button>
+      <button class="secondary" name="action" value="decline">Decline</button>
+    </form>
+  </div>
+  {% empty %}<p class="muted">No pending requests.</p>{% endfor %}
+</section>
+{% endif %}
+<section class="panel">
+  <h2>Sign-in and recovery</h2>
+  <p>{{ user.email|default:"Add an email to recover your account if you forget your password." }}</p>
+  <details {% if not user.email or form.errors %}open{% endif %}>
+    <summary>{% if user.email %}Change{% else %}Add{% endif %} recovery email</summary>
+    <form method="post">{% csrf_token %}{{ form.as_p }}<button name="action" value="email">Save email</button></form>
+  </details>
+  <p><a href="{% url 'password_change' %}">Change password</a></p>
+</section>
+</div>
+{% endblock %}

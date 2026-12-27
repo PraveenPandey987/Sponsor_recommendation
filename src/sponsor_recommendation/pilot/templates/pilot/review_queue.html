@@ -2,6 +2,7 @@
 {% block title %}Review queue{% endblock %}
 {% block page_styles %}{% include "pilot/review_styles.html" %}{% endblock %}
 {% block content %}
+{% url 'home' as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Campaigns" %}
 <div class="row"><h1>Review queue</h1>
 {% for brief in calibration %}<a class="button secondary" href="{% url 'reference-review' brief.pk %}">Pilot examples · {{ brief.brand }}</a>{% endfor %}
 </div>

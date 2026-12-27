@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from .evidence import project
 from .intake import BriefFields, approval_errors
-from .models import Brief, CardReview, Delivery
+from .models import Brief, CardReview, Delivery, PilotAccess
 
 
 def authenticated(view):
@@ -37,6 +37,8 @@ def briefs(request):
                 )
             }
         )
+    if not PilotAccess.can_own(request.user):
+        return JsonResponse({"error": "Campaign owner access required."}, status=403)
     try:
         data = json.loads(request.body)
     except (ValueError, UnicodeDecodeError):

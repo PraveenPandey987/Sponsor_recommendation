@@ -1,8 +1,9 @@
-from django.contrib.auth.views import LoginView, LogoutView
+from django.conf import settings
+from django.contrib.auth.views import PasswordResetDoneView
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from .pilot import portal, publisher_portal, reference_review, reviewer_portal
+from .pilot import accounts, portal, publisher_portal, reference_review, reviewer_portal
 from .views import health
 
 urlpatterns = [
@@ -14,9 +15,16 @@ urlpatterns = [
     path("portal/", portal.home, name="home"),
     path("portal/new/", portal.edit, name="new-brief"),
     path("portal/briefs/<int:pk>/edit/", portal.edit, name="edit-brief"),
-    path("accounts/logout/", LogoutView.as_view(next_page="/accounts/login/"), name="logout"),
+    path(
+        "accounts/password_reset/done/",
+        PasswordResetDoneView.as_view(extra_context={"local_mail": settings.LOCAL_MAIL}),
+        name="password_reset_done",
+    ),
+    path("accounts/", include("django.contrib.auth.urls")),
+    path("accounts/signup/", accounts.signup, name="signup"),
+    path("accounts/profile/", accounts.account, name="account"),
+    path("accounts/requests/<int:pk>/", accounts.decide, name="decide-access"),
     path("", include("sponsor_recommendation.pilot.run_urls")),
     path("health/", health, name="health"),
     path("api/", include("sponsor_recommendation.pilot.urls")),
-    path("accounts/login/", LoginView.as_view(), name="login"),
 ]

@@ -40,7 +40,7 @@ Open `http://127.0.0.1:8000/health/` for process liveness. It returns `{"status"
 
 ## Run the browser pilot
 
-1. Install the development dependencies above. Run `python manage.py migrate` and create a local pilot lead with `python manage.py createsuperuser`. The lead can also review candidates. Use separate owner accounts for real campaigns.
+1. Install the development dependencies above. Run `python manage.py migrate` and create the initial administrator with `python manage.py createsuperuser`. Follow [Account setup](docs/accounts.md) for owner sign-up, lead approval and password recovery.
 2. If the ignored `.env` file is missing, copy `.env.example` to `.env`. Set a shared random `DJANGO_SECRET_KEY`, `YOUTUBE_API_KEY`, `GEMINI_API_KEY` and an available Gemini Flash model in `GEMINI_MODEL`. Process environment variables take priority. Restart both processes after changes.
 3. Configure `PILOT_SOURCE_POLICIES` as one line of JSON. Each enabled source (`youtube`, `sponsorblock`, `transcript`, `audio`, `gemini`) needs approved uses and a positive retention period in days. An empty object disables live retrieval. See the example entry in `.env.example`. Only allow extraction, display or export when permitted.
 4. For timed speech, configure an authorized transcript endpoint or a YouTube OAuth token with permission to download the relevant caption tracks. Optional authorized audio can be transcribed by Gemini Flash. The example file documents the endpoint responses. For missing speech, you can also enable direct Gemini video checks below.

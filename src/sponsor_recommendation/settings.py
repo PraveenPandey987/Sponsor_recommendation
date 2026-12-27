@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 
+from django import VERSION
 from django.core.management.utils import get_random_secret_key
 
 
@@ -46,6 +47,49 @@ TEMPLATES = [
     }
 ]
 LOGIN_REDIRECT_URL = "/portal/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": f"django.contrib.auth.password_validation.{validator}"}
+    for validator in (
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+    )
+]
+PASSWORD_RESET_TIMEOUT = 3600
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "Shortlist <noreply@localhost>")
+LOCAL_MAIL = not os.getenv("EMAIL_HOST")
+if LOCAL_MAIL:
+    _backend = "django.core.mail.backends.filebased.EmailBackend"
+    _mail_dir = (
+        Path(os.getenv("LOCALAPPDATA", Path.home() / ".local" / "share")) / "Shortlist" / "mail"
+    )
+    _options = {"file_path": _mail_dir}
+else:
+    _backend = "django.core.mail.backends.smtp.EmailBackend"
+    _options = {
+        "host": os.environ["EMAIL_HOST"],
+        "port": int(os.getenv("EMAIL_PORT", "587")),
+        "username": os.getenv("EMAIL_HOST_USER", ""),
+        "password": os.getenv("EMAIL_HOST_PASSWORD", ""),
+        "use_tls": True,
+        "timeout": 10,
+    }
+if VERSION >= (6, 1):
+    MAILERS = {"default": {"BACKEND": _backend, "OPTIONS": _options}}
+else:
+    EMAIL_BACKEND = _backend
+    if LOCAL_MAIL:
+        EMAIL_FILE_PATH = _mail_dir
+    else:
+        EMAIL_HOST = _options["host"]
+        EMAIL_PORT = _options["port"]
+        EMAIL_HOST_USER = _options["username"]
+        EMAIL_HOST_PASSWORD = _options["password"]
+        EMAIL_USE_TLS = True
+        EMAIL_TIMEOUT = 10
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

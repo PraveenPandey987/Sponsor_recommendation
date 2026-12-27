@@ -89,7 +89,7 @@ def slots(request, pk, html=False):
     data = _owner_list(delivery, interleave=html)
     if html:
         attach_outreach(delivery, data["slots"])
-        return render(request, "pilot/cards.html", data)
+        return render(request, "pilot/cards.html", {**data, "brief_id": delivery.brief_id})
     return JsonResponse(data)
 
 

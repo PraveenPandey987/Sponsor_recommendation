@@ -1,7 +1,7 @@
 {% extends "pilot/base.html" %}
 {% block title %}Record outreach{% endblock %}
 {% block content %}
-<a href="{% url 'delivery-cards' delivery_id %}">Back to shortlist</a>
+{% url 'delivery-cards' delivery_id as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Back to shortlist" %}
 <h1>Record outreach</h1>
 <section class="panel">
   <h2>{{ name }}</h2>

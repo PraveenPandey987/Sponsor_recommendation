@@ -4,13 +4,14 @@ from urllib.parse import urlsplit
 
 from django import forms
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
 from .intake import BriefFields, approval_errors
-from .models import Brief
+from .models import Brief, PilotAccess
 
 
 def prior_identity(value):
@@ -107,10 +108,14 @@ def initial_values(brief):
 @never_cache
 @login_required
 def home(request):
+    owner = PilotAccess.can_own(request.user)
+    if not owner and not request.user.is_staff:
+        return redirect("account")
     return render(
         request,
         "pilot/home.html",
         {
+            "owner": owner,
             "briefs": request.user.brief_set.order_by("-pk"),
             "lead_briefs": Brief.objects.filter(approved=True)
             .select_related("delivery")
@@ -127,6 +132,8 @@ def home(request):
 @require_http_methods(["GET", "POST"])
 @transaction.atomic
 def edit(request, pk=None):
+    if not PilotAccess.can_own(request.user):
+        raise PermissionDenied
     brief = None
     if pk:
         brief = get_object_or_404(Brief.objects.select_for_update(), pk=pk, owner=request.user)
