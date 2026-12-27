@@ -25,7 +25,7 @@ def test_portal_matches_review_typography(live_server, django_user_model, width,
         sign_in = typography(page)
         button = page.get_by_role("button", name="Sign in")
         button_size = button.evaluate("el => getComputedStyle(el).fontSize")
-        page.get_by_label("Username").fill("reviewer")
+        page.get_by_label("Email address").fill("reviewer")
         page.get_by_label("Password").fill("example")
         button.click()
         page.wait_for_url(f"{live_server.url}/portal/")

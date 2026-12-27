@@ -62,6 +62,8 @@ fieldset{border:none;min-width:0;margin:0;padding:0}
 .auth .errorlist{padding-left:18px;margin:6px 0}
 .auth .links{margin:18px 0 0;text-align:center;font-size:14px}
 .auth .forgot{float:right;font-size:14px}
+.legacy-signin{font-size:14px;margin-top:18px}
+.legacy-signin p{color:var(--soft)}
 .roles{display:grid;gap:7px;margin:10px 0 18px}
 .roles label{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer}
 .roles label:has(:checked){background:#eff8f3;border-color:var(--pine)}
@@ -117,6 +119,8 @@ article a{word-break:break-word}
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>{% endif %}
 </nav></header><main>
 {% if user.is_authenticated and not user.email %}
-<aside class="mail-note" aria-label="Account recovery"><a href="{% url 'account' %}#recovery">Add a recovery email</a> so you can reset your password if you forget it.</aside>
+<aside class="mail-note" aria-label="Account recovery"><a href="{% url 'account' %}#recovery">Add a recovery email</a> to sign in by email and reset your password.</aside>
+{% elif user.is_authenticated and user.pilotaccess.verified_email != user.email %}
+<aside class="mail-note" aria-label="Account recovery"><a href="{% url 'account' %}#recovery">Verify your email</a> to use it for sign-in and recovery.</aside>
 {% endif %}
 {% block content %}{% endblock %}</main></body></html>

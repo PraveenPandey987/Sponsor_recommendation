@@ -5,7 +5,7 @@
 {% block auth %}
 <h1>Create your account</h1>
 {% if has_code %}<p><a href="{% url 'verify-email' %}">Return to the code I requested</a></p>{% endif %}
-<p>Verify your recovery email before setting a password. You’ll use this address if you forget your password.</p>
+<p>Verify your email, then set a password. You’ll use the same address to sign in and recover your account.</p>
 {% if local_mail and not form.non_field_errors %}<p role="status" class="mail-note">Registration needs outgoing email. Ask the administrator to configure email delivery.</p>{% endif %}
 <form method="post">
   {% csrf_token %}{{ form.non_field_errors }}
@@ -22,7 +22,7 @@
     </div>{{ form.role.errors }}
   </fieldset>
   <div class="grid">
-    <div class="field">{{ form.username.label_tag }}{{ form.username }}{{ form.username.errors }}</div>
+    <div class="field">{{ form.full_name.label_tag }}{{ form.full_name }}{{ form.full_name.errors }}</div>
     <div class="field">{{ form.email.label_tag }}{{ form.email }}{{ form.email.errors }}</div>
   </div>
   <div class="field"><button {% if local_mail %}disabled{% endif %}>Send verification code</button></div>

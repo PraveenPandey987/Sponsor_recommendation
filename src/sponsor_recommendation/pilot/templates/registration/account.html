@@ -4,7 +4,11 @@
 <div class="account">
 {% if owner or user.is_staff %}{% url 'home' as back_url %}{% include "pilot/back_link.html" with destination=back_url label="Campaigns" %}{% endif %}
 <h1>Account</h1>
-<p>Signed in as <strong>{{ user.username }}</strong>{% if user.is_superuser %} · Administrator{% endif %}</p>
+<p><strong>{{ user.get_full_name|default:user.email|default:"Your profile" }}</strong>{% if user.is_superuser %} · Administrator{% endif %}</p>
+<details {% if name_form.errors %}open{% endif %}>
+  <summary>{% if user.get_full_name %}Edit{% else %}Add{% endif %} full name</summary>
+  <form method="post" class="panel">{% csrf_token %}{{ name_form.as_p }}<button name="action" value="name">Save name</button></form>
+</details>
 <section class="panel">
   <h2>Your roles</h2>
   <p class="muted">You can use both roles with one login.</p>
@@ -30,7 +34,7 @@
   {% if pending %}<p>Leads can access every campaign in the pilot. Confirm the applicant’s identity separately before approval.</p>{% endif %}
   {% for item in pending %}
   <div class="row">
-    <div><strong>{{ item.user.username }}</strong> · {% if item.owner %}Both roles{% else %}Pilot lead{% endif %}
+    <div><strong>{{ item.user.get_full_name|default:"Name unavailable" }}</strong> · {% if item.owner %}Both roles{% else %}Pilot lead{% endif %}
       <small>{{ item.user.email }} · {% if item.verified_email and item.verified_email == item.user.email %}Verified{% else %}Unverified{% endif %} · {{ item.requested_at|date:"j M Y" }}</small>
     </div>
     <form method="post" class="actions" action="{% url 'decide-access' item.user_id %}">
@@ -46,8 +50,8 @@
   {% if has_code %}<p><a href="{% url 'verify-email' %}">Enter the code I requested</a></p>{% endif %}
   {% if user.email %}<p>{{ user.email }} · {% if user.pilotaccess.verified_email == user.email %}<span class="pill">Verified</span>{% else %}Unverified{% endif %}</p>{% endif %}
   <details {% if not user.email or form.errors or user.pilotaccess.verified_email != user.email %}open{% endif %}>
-    <summary>{% if user.email %}Verify or change{% else %}Add{% endif %} recovery email</summary>
-    <p>Confirm your password to receive a code. {% if user.email %}Your current address stays in place until you verify the new one.{% endif %}</p>
+    <summary>{% if user.email %}Verify or change{% else %}Add{% endif %} email</summary>
+    <p>Confirm your password to receive a code. Once verified, this email will be your only sign-in and recovery address.</p>
     {% if local_mail and not form.non_field_errors %}<p class="mail-note">Email delivery is currently unavailable. Ask the administrator to configure outgoing email.</p>{% endif %}
     <form method="post">{% csrf_token %}{{ form.as_p }}<button name="action" value="email" {% if local_mail %}disabled{% endif %}>Send verification code</button></form>
   </details>

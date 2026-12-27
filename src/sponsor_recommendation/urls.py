@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.contrib.auth.views import PasswordResetDoneView
+from django.contrib.auth.views import LoginView, PasswordResetDoneView
 from django.urls import include, path
 from django.views.generic import RedirectView
 
@@ -15,6 +15,9 @@ urlpatterns = [
     path("portal/", portal.home, name="home"),
     path("portal/new/", portal.edit, name="new-brief"),
     path("portal/briefs/<int:pk>/edit/", portal.edit, name="edit-brief"),
+    path(
+        "accounts/login/", LoginView.as_view(authentication_form=accounts.SignInForm), name="login"
+    ),
     path(
         "accounts/password_reset/done/",
         PasswordResetDoneView.as_view(extra_context={"local_mail": settings.LOCAL_MAIL}),
